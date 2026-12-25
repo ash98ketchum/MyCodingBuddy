@@ -150,6 +150,9 @@ router.put('/profile', authenticate, validate(updateProfileSchema), asyncHandler
 router.post('/delete-account', authenticate, validate(deleteAccountSchema), asyncHandler(deleteAccount));
 
 // OAuth Routes
+router.get('/providers', (_req, res) => {
+  res.json({ success: true, data: { google: isProviderEnabled('google'), github: isProviderEnabled('github') } });
+});
 router.get('/google', startOAuth('google'));
 router.get('/google/callback', finishOAuth('google'));
 router.get('/github', startOAuth('github'));

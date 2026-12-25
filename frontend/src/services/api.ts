@@ -144,6 +144,11 @@ class ApiService {
     return this.api.post('/auth/login', data);
   }
 
+  /** The other sign-in options that are set up on the server. */
+  async getSignInProviders(): Promise<{ google: boolean; github: boolean }> {
+    return (await this.get('/auth/providers', { silent: true })).data;
+  }
+
   async getProfile() {
     return this.get('/auth/profile');
   }
