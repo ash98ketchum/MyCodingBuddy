@@ -4,6 +4,8 @@ import { motion } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { LoadError } from '@/components/ui';
+import { CardsSkeleton } from '@/components/PageSkeletons';
 import { Plus, School, Calendar, Users, Briefcase } from 'lucide-react';
 import { Program, programAdminApi } from '@/services/programAdminApi';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
@@ -102,20 +104,12 @@ const CollegeDashboard = () => {
                 </motion.div>
 
                 {loading ? (
-                    <motion.div key="loading" variants={itemVariants} className="flex flex-col items-center justify-center py-20">
-                        <div className="w-12 h-12 rounded-full border-4 border-gray-200 border-t-accent animate-spin mb-4" />
-                        <p className="text-text-tertiary">Fetching active programs...</p>
-                    </motion.div>
+                    <CardsSkeleton className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" />
                 ) : (
                     <motion.div key="content" variants={containerVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         {programs.length === 0 && (
                             <div className="col-span-full py-12 text-center text-gray-500">
-                                {failed ? (
-                                    <>
-                                        <p className="mb-3">Could not load the programs.</p>
-                                        <Button onClick={fetchPrograms}>Try again</Button>
-                                    </>
-                                ) : 'No programs yet. Create the first one.'}
+                                {failed ? <LoadError compact title="Could not load the programs" onRetry={fetchPrograms} /> : 'No programs yet. Create the first one.'}
                             </div>
                         )}
                         {programs.map((program) => (

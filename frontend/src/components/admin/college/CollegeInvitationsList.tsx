@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { Mail, Plus, X, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import adminApi from '../../../services/adminAuthApi';
 import toast from 'react-hot-toast';
+import { LoadError } from '../../ui';
+import { RowsSkeleton } from '../../PageSkeletons';
 
 interface Invitation {
     id: string;
@@ -15,18 +17,21 @@ interface Invitation {
 export const CollegeInvitationsList: React.FC<{ collegeId: string; onInvited?: () => void }> = ({ collegeId, onInvited }) => {
     const [invitations, setInvitations] = useState<Invitation[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [showInviteModal, setShowInviteModal] = useState(false);
     const [emailsInput, setEmailsInput] = useState('');
     const [isInviting, setIsInviting] = useState(false);
     const [inviteResult, setInviteResult] = useState<{ invited: number; alreadyEnrolled: number; optedOut: number; errors: string[] } | null>(null);
 
     const fetchInvitations = useCallback(async () => {
+        setFailed(false);
         try {
             const res = await adminApi.api.get(`/admin/college/${collegeId}/invitations`);
             // res is already the response data due to the axios interceptor
             setInvitations((res as any).data || []);
         } catch (error) {
             console.error('Failed to fetch invitations', error);
+            setFailed(true);
         } finally {
             setIsLoading(false);
         }
@@ -149,9 +154,11 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string; onInvited?: (
                     <tbody className="divide-y divide-gray-100">
                         {isLoading ? (
                             <tr>
-                                <td colSpan={4} className="px-4 py-8 text-center">
-                                    <Loader2 className="w-6 h-6 animate-spin text-accent mx-auto" />
-                                </td>
+                                <td colSpan={4} className="px-4 py-4"><RowsSkeleton rows={3} /></td>
+                            </tr>
+                        ) : failed && invitations.length === 0 ? (
+                            <tr>
+                                <td colSpan={4}><LoadError compact title="Could not load the invitations" onRetry={fetchInvitations} /></td>
                             </tr>
                         ) : invitations.length === 0 ? (
                             <tr>

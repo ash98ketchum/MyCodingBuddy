@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePageTitle } from '@/services/pageTitle';
-import { ArrowLeft, CheckCircle, CircleDot, Clock, Loader2, Trophy } from 'lucide-react';
+import { ArrowLeft, CheckCircle, CircleDot, Clock, Trophy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CodeEditor from '@/components/CodeEditor';
 import JudgingOverlay from '@/components/problem/JudgingOverlay';
@@ -10,7 +10,8 @@ import { SubmissionList } from '@/components/problem/ProblemSubmissions';
 import ProblemDescription from '@/components/problem/ProblemDescription';
 import ResultPanel from '@/components/problem/ResultPanel';
 import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
-import { Button } from '@/components/ui';
+import { Button, LoadError } from '@/components/ui';
+import { TextSkeleton, WorkspaceSkeleton } from '@/components/PageSkeletons';
 import Countdown from '@/components/contest/Countdown';
 import { EmptyState, ErrorState, SignInPrompt } from '@/components/contest/ContestStates';
 import { getProgress, problemLetter } from '@/components/contest/contestUtils';
@@ -149,11 +150,7 @@ const ContestProblemPage: React.FC = () => {
   if (!contest) {
     if (error === 'missing') return <Centered><ErrorState title="Contest not found" /></Centered>;
     if (error) return <Centered><ErrorState title="Could not load this contest" onRetry={reload} /></Centered>;
-    return (
-      <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] bg-[#0F1115]">
-        <Loader2 className="w-10 h-10 animate-spin text-accent" />
-      </div>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   const contestLink = (
@@ -254,13 +251,8 @@ const ContestProblemPage: React.FC = () => {
               {problem && <ProblemDescription problem={problem} />}
             </>
           )}
-          {!problem && !problemFailed && <Loader2 className="mx-auto my-12 animate-spin text-accent" />}
-          {problemFailed && (
-            <div className="py-12 text-center text-gray-300">
-              <p className="mb-3">Could not load the problem.</p>
-              <Button size="sm" variant="outline" onClick={loadProblem}>Try again</Button>
-            </div>
-          )}
+          {!problem && !problemFailed && <TextSkeleton dark lines={8} />}
+          {problemFailed && <LoadError dark compact title="Could not load the problem" onRetry={loadProblem} />}
         </div>
 
         <div className="flex-1 flex flex-col min-w-0 lg:min-h-0">

@@ -1,6 +1,6 @@
 // frontend/src/App.tsx
 import React, { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAuthStore } from './store';
 import { HelmetProvider } from 'react-helmet-async';
@@ -11,6 +11,9 @@ import { AdminLayout } from './components/admin/AdminLayout';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { RouteSkeleton } from './components/PageSkeletons';
+import { ServerStatusBanner } from './components/ServerStatusBanner';
 import { RememberLocation } from './services/returnTo';
 import { PageTitle } from './services/pageTitle';
 
@@ -72,10 +75,8 @@ const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace state={{ signInRequired: true }} />;
 };
 
-const PageLoader = () => (
-  <div className="flex-1 flex items-center justify-center py-32" role="status" aria-label="Loading page">
-    <div className="w-10 h-10 rounded-full border-4 border-gray-200 border-t-accent animate-spin" />
-  </div>
+const PageBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <ErrorBoundary resetKey={useLocation().pathname}>{children}</ErrorBoundary>
 );
 
 function App() {
@@ -110,7 +111,9 @@ function App() {
             }}
           />
 
-          <Suspense fallback={<PageLoader />}>
+          <ServerStatusBanner />
+          <PageBoundary>
+          <Suspense fallback={<RouteSkeleton />}>
           <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
@@ -290,6 +293,7 @@ function App() {
             <Route path="*" element={<><Navbar /><NotFoundPage /><Footer /></>} />
           </Routes>
           </Suspense>
+          </PageBoundary>
         </div>
       </BrowserRouter>
     </HelmetProvider>

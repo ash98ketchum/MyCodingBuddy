@@ -4,7 +4,7 @@ import { LeaderboardEntry } from '@/types';
 import api from '@/services/api';
 import { Trophy, Medal, Award } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Skeleton } from '../components/ui';
+import { LoadError, Skeleton } from '../components/ui';
 import { UserLink } from '../components/UserLink';
 
 const LeaderboardPage = () => {
@@ -17,6 +17,8 @@ const LeaderboardPage = () => {
   }, []);
 
   const loadLeaderboard = async () => {
+    setLoading(true);
+    setFailed(false);
     try {
       const response = await api.getLeaderboard();
       setLeaderboard(response.data);
@@ -243,12 +245,13 @@ const LeaderboardPage = () => {
         )}
 
         {/* Empty State */}
-        {leaderboard.length === 0 && !loading && (
+        {failed && <LoadError title="Could not load the leaderboard" onRetry={loadLeaderboard} />}
+        {leaderboard.length === 0 && !failed && (
           <div className="text-center py-16">
             <Trophy className="mx-auto mb-4 text-gray-400" size={64} />
-            <h3 className="text-2xl font-bold mb-2">{failed ? 'Could not load the leaderboard' : 'No Rankings Yet'}</h3>
+            <h3 className="text-2xl font-bold mb-2">No Rankings Yet</h3>
             <p className="text-text-secondary">
-              {failed ? 'Please try again in a moment.' : 'Start solving problems to appear on the leaderboard!'}
+              Start solving problems to appear on the leaderboard!
             </p>
           </div>
         )}

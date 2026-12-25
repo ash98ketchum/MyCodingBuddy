@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { AdminSidebar } from './AdminSidebar';
+import { PageSkeleton } from '../PageSkeletons';
 import { motion } from 'framer-motion';
 
 export const AdminLayout: React.FC = () => {
@@ -21,7 +22,9 @@ export const AdminLayout: React.FC = () => {
                     transition={{ delay: 0.1 }}
                     className="flex-1 overflow-y-auto p-8 relative z-10 custom-scrollbar"
                 >
-                    <Outlet />
+                    <Suspense fallback={<PageSkeleton />}>
+                        <Outlet />
+                    </Suspense>
                 </motion.div>
             </main>
         </div>

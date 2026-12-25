@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Briefcase } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
+import { LoadError } from '../../../components/ui';
+import { CardsSkeleton } from '../../../components/PageSkeletons';
 import { useProgramAdminStore } from '../../../store/programAdminStore';
 
 import StudentSearchPanel from '../../../components/admin/program/StudentSearchPanel';
@@ -9,7 +11,7 @@ import ProblemSelectorPanel from '../../../components/admin/program/ProblemSelec
 import AssignmentActionBar from '../../../components/admin/program/AssignmentActionBar';
 
 const AssignProblemPage: React.FC = () => {
-    const { fetchInitialData, isFetchingInitial } = useProgramAdminStore();
+    const { fetchInitialData, isFetchingInitial, failedInitial } = useProgramAdminStore();
 
     useEffect(() => {
         fetchInitialData();
@@ -58,10 +60,9 @@ const AssignProblemPage: React.FC = () => {
                 </motion.div>
 
                 {isFetchingInitial ? (
-                    <motion.div key="loading" variants={itemVariants} className="flex flex-col items-center justify-center py-20">
-                        <div className="w-12 h-12 rounded-full border-4 border-gray-200 border-t-accent animate-spin mb-4" />
-                        <p className="text-text-tertiary">Optimizing Bloom filter and indexing problems...</p>
-                    </motion.div>
+                    <CardsSkeleton cards={2} height="h-[500px]" className="grid-cols-1 lg:grid-cols-2" />
+                ) : failedInitial ? (
+                    <LoadError title="Could not load the program data" onRetry={fetchInitialData} />
                 ) : (
                     <motion.div key="content" variants={containerVariants} className="h-full flex flex-col">
                         {/* Main Grid Workspace */}

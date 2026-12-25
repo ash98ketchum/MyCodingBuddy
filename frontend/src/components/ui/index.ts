@@ -15,5 +15,7 @@ export type { BadgeProps } from './Badge';
 export { Skeleton, SkeletonCard } from './Skeleton';
 export type { SkeletonProps } from './Skeleton';
 
+export { LoadError } from './LoadError';
+
 export { Tooltip } from './Tooltip';
 export type { TooltipProps } from './Tooltip';

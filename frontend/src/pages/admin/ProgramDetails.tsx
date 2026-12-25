@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, FileSpreadsheet, FilePlus, Loader2, School } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, FilePlus, School } from 'lucide-react';
 import { CollegeInvitationsList } from '@/components/admin/college/CollegeInvitationsList';
-import { Button } from '@/components/ui';
+import { PageSkeleton } from '@/components/PageSkeletons';
+import { LoadError } from '@/components/ui';
 import { programAdminApi, ProgramDetail } from '@/services/programAdminApi';
 
 const linkClass = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50';
@@ -27,15 +28,21 @@ const ProgramDetails: React.FC = () => {
     }, [fetchDetails]);
 
     if (status === 'loading') {
-        return <Loader2 className="mx-auto my-20 w-8 h-8 animate-spin text-accent" aria-label="Loading program" />;
+        return <PageSkeleton />;
     }
-    if (status !== 'ready' || !program) {
+    if (status === 'failed') {
+        return (
+            <LoadError title="Could not load this program" onRetry={fetchDetails}>
+                <Link to="/admin/programs" className="text-accent-700 hover:underline">All programs</Link>
+            </LoadError>
+        );
+    }
+    if (!program) {
         return (
             <div className="py-20 text-center">
                 <p className="mb-4 text-lg font-semibold text-gray-900">
-                    {status === 'missing' ? 'Program not found' : 'Could not load this program'}
+                    Program not found
                 </p>
-                {status === 'failed' && <Button onClick={fetchDetails}>Try again</Button>}
                 <Link to="/admin/programs" className="block mt-4 text-accent-700 hover:underline">All programs</Link>
             </div>
         );

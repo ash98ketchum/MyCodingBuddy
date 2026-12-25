@@ -14,7 +14,31 @@
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app starts. Its own styles, because the stylesheet may not have loaded either -->
+    <div id="root">
+      <style>
+        .boot { font-family: system-ui, sans-serif; color: #4a4a4a; }
+        .boot-bar { height: 4rem; padding: 0 1.5rem; display: flex; align-items: center; background: #fff; border-bottom: 1px solid #e5e7eb; font-weight: 700; font-size: 1.25rem; color: #854836; }
+        .boot-body { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem; }
+        .boot-row { height: 5rem; margin-bottom: 0.75rem; border-radius: 0.5rem; background: #e5e7eb; animation: boot 2s ease-in-out infinite; }
+        .boot-title { height: 2.5rem; width: 14rem; margin-bottom: 2rem; }
+        .boot-help { opacity: 0; animation: boot-help 0.3s 12s forwards; }
+        @keyframes boot { 50% { opacity: 0.5; } }
+        @keyframes boot-help { to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .boot-row { animation: none; } }
+      </style>
+      <div class="boot">
+        <div class="boot-bar">CodingBuddy</div>
+        <div class="boot-body">
+          <noscript><p>CodingBuddy needs JavaScript. Please turn it on in your browser and reload the page.</p></noscript>
+          <div class="boot-row boot-title"></div>
+          <div class="boot-row"></div>
+          <div class="boot-row"></div>
+          <div class="boot-row"></div>
+          <p class="boot-help">Still loading? Your connection may be slow. <a href="">Reload the page</a></p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

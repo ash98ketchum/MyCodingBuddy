@@ -6,12 +6,13 @@ import { usePageTitle } from '@/services/pageTitle';
 import { PublicProfile } from '@/types';
 import { ActivityCalendar, RatingGraph, SolvedProblems } from '../components/ProfileInsights';
 import { ContestHistory } from '../components/ContestHistory';
-import { Button, Card, Skeleton } from '../components/ui';
+import { Card, LoadError, Skeleton } from '../components/ui';
 
 const UserPage = () => {
   const { username = '' } = useParams<{ username: string }>();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState<'missing' | 'failed' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   usePageTitle(username);
 
   useEffect(() => {
@@ -22,13 +23,16 @@ const UserPage = () => {
       .then((data) => { if (!cancelled) setProfile(data); })
       .catch((err) => { if (!cancelled) setError(err.response?.status === 404 ? 'missing' : 'failed'); });
     return () => { cancelled = true; };
-  }, [username]);
+  }, [username, attempt]);
+
+  if (error === 'failed') {
+    return <div className="container-custom py-8"><LoadError title="Could not load this profile" onRetry={() => setAttempt((n) => n + 1)} /></div>;
+  }
 
   if (error) {
     return (
       <div className="container-custom py-24 text-center">
-        <h1 className="text-xl font-semibold mb-4">{error === 'missing' ? 'User not found' : 'Could not load this profile'}</h1>
-        {error === 'failed' && <Button onClick={() => window.location.reload()}>Try again</Button>}
+        <h1 className="text-xl font-semibold mb-4">User not found</h1>
       </div>
     );
   }

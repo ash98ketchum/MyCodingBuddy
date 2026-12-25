@@ -7,9 +7,9 @@ import { parseTags } from '@/services/tags';
 import { useAuthStore } from '@/store';
 import toast from 'react-hot-toast';
 import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
-import { Search, MessageSquare, Plus, MessageCircle } from 'lucide-react';
+import { Search, MessageSquare, Plus } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Skeleton, Input, Button } from '../components/ui';
+import { LoadError, Skeleton, Input, Button } from '../components/ui';
 import CreateDiscussionModal from '../components/CreateDiscussionModal';
 import DiscussionCard from '../components/DiscussionCard';
 
@@ -23,7 +23,7 @@ const DiscussPage = () => {
     const [total, setTotal] = useState(0);
     const [loadingMore, setLoadingMore] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTag, setSelectedTag] = useState<string>('all');
     const [sortBy, setSortBy] = useState<'recent' | 'popular' | 'unanswered'>('recent');
@@ -33,14 +33,12 @@ const DiscussPage = () => {
     const loadDiscussions = useCallback(async () => {
         try {
             setLoading(true);
-            setError(null);
+            setError(false);
             const response = await api.getDiscussions({ sort: sortBy, limit: PAGE_SIZE });
             setDiscussions(response.data.discussions || []);
             setTotal(response.data.pagination?.total ?? 0);
-        } catch (error: any) {
-            console.error('Failed to load discussions:', error);
-            const errorMessage = error.response?.data?.message || error.message || 'Failed to load discussions. Please try again.';
-            setError(errorMessage);
+        } catch {
+            setError(true);
             setDiscussions([]);
         } finally {
             setLoading(false);
@@ -108,16 +106,7 @@ const DiscussPage = () => {
         return (
             <div className="min-h-screen bg-background py-8">
                 <div className="container-custom">
-                    <div className="card p-12 text-center">
-                        <div className="text-6xl mb-4">⚠️</div>
-                        <h2 className="text-2xl font-bold mb-2 text-red-600 dark:text-red-400">
-                            Failed to Load Discussions
-                        </h2>
-                        <p className="text-text-secondary mb-6 max-w-md mx-auto">{error}</p>
-                        <Button onClick={() => loadDiscussions()} icon={<MessageCircle size={18} />}>
-                            Try Again
-                        </Button>
-                    </div>
+                    <LoadError title="Could not load the discussions" onRetry={loadDiscussions} />
                 </div>
             </div>
         );

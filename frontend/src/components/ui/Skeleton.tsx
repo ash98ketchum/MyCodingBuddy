@@ -20,14 +20,14 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     const baseClasses = shimmer ? 'skeleton-shimmer rounded' : 'skeleton';
 
     const variantClasses = {
-        text: 'h-4',
+        text: '', // the skeleton class already has the height of a line
         circular: 'rounded-full',
         rectangular: 'rounded-lg',
     };
 
     const style: React.CSSProperties = {
         width: width,
-        height: height || (variant === 'text' ? '1rem' : '100%'),
+        height, // left out when the caller sizes it with a class
     };
 
     return (
@@ -38,6 +38,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
                 className
             )}
             style={style}
+            aria-hidden
             {...props}
         />
     );

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { CreditCard, Edit2, Save, X, Building } from 'lucide-react';
 import adminApi from '@/services/adminAuthApi';
 import toast from 'react-hot-toast';
+import { LoadError } from '@/components/ui';
+import { RowsSkeleton } from '@/components/PageSkeletons';
 
 interface CollegeSubscription {
     id: string;
@@ -16,6 +18,7 @@ interface CollegeSubscription {
 const AdminSubscriptionsPage: React.FC = () => {
     const [colleges, setColleges] = useState<CollegeSubscription[]>([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [isEditing, setIsEditing] = useState<string | null>(null);
     const [editForm, setEditForm] = useState<Partial<CollegeSubscription>>({});
 
@@ -24,13 +27,14 @@ const AdminSubscriptionsPage: React.FC = () => {
     }, []);
 
     const fetchSubscriptions = async () => {
+        setFailed(false);
         try {
             const res = await adminApi.getAllSubscriptions();
             if (res.success) {
                 setColleges(res.data);
             }
         } catch {
-            // the API client already shows the reason
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -163,7 +167,9 @@ const AdminSubscriptionsPage: React.FC = () => {
                             ))}
                         </tbody>
                     </table>
-                    {!loading && colleges.length === 0 && (
+                    {loading && <div className="p-4"><RowsSkeleton /></div>}
+                    {failed && colleges.length === 0 && <LoadError compact title="Could not load the subscriptions" onRetry={fetchSubscriptions} />}
+                    {!loading && !failed && colleges.length === 0 && (
                         <div className="p-8 text-center text-gray-500">No colleges found.</div>
                     )}
                 </div>

@@ -8,7 +8,8 @@ import { CollegeStudentSegmentation } from '../../../components/admin/college/Co
 import { CollegeProblemAnalytics } from '../../../components/admin/college/CollegeProblemAnalytics';
 import { CollegeLeaderboardTable } from '../../../components/admin/college/CollegeLeaderboardTable';
 import { CollegeInvitationsList } from '../../../components/admin/college/CollegeInvitationsList';
-import { RefreshCw, AlertCircle } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { LoadError } from '../../../components/ui';
 import { motion } from 'framer-motion';
 
 const CollegeDashboardPage: React.FC = () => {
@@ -23,18 +24,7 @@ const CollegeDashboardPage: React.FC = () => {
 
     if (error) {
         return (
-            <div className="flex flex-col items-center justify-center h-96 text-center">
-                <AlertCircle className="w-16 h-16 text-red-500 mb-4" />
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Failed to load analytics</h2>
-                <p className="text-gray-500 mb-6">{error}</p>
-                <button
-                    onClick={() => collegeId && fetchAll(collegeId)}
-                    className="flex items-center gap-2 px-6 py-3 bg-accent text-white rounded-xl hover:bg-accent/90 transition-colors"
-                >
-                    <RefreshCw className="w-5 h-5" />
-                    Try Again
-                </button>
-            </div>
+            <LoadError title="Could not load the analytics" onRetry={() => { if (collegeId) fetchAll(collegeId); }} />
         );
     }
 

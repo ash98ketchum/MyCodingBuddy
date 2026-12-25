@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Flame, Lightbulb, Play, Trophy } from 'lucide-react';
 import api from '@/services/api';
@@ -8,7 +8,7 @@ import { useAuthStore } from '@/store';
 import { Problem, Submission } from '@/types';
 import Countdown from './contest/Countdown';
 import { formatDateTime } from './contest/contestUtils';
-import { Badge, Skeleton } from './ui';
+import { Badge, LoadError, Skeleton } from './ui';
 
 interface Overview {
   streak: number;
@@ -77,19 +77,22 @@ export const SignedInHome: React.FC = () => {
   const [failed, setFailed] = useState(false);
   const [contests, setContests] = useState<ContestSummary[] | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    loadOverview().then((data) => { if (!cancelled) setOverview(data); }, () => { if (!cancelled) setFailed(true); });
-    loadContests().then((list) => { if (!cancelled) setContests(list); }, () => {}); // the page works without them
-    return () => { cancelled = true; };
+  const load = useCallback(() => {
+    setFailed(false);
+    loadOverview().then(setOverview, () => setFailed(true));
+    loadContests().then(setContests, () => {}); // the page works without them
   }, []);
+
+  useEffect(load, [load]);
 
   return (
     <section className="container-custom py-10">
       <h1 className="text-3xl sm:text-4xl font-bold mb-2 [overflow-wrap:anywhere]">Welcome back, {username}</h1>
       <p className="text-text-secondary text-lg mb-8">
-        {overview ? `You have solved ${overview.solved} of ${overview.total} problems.` : failed ? 'We could not load your progress. Please reload the page.' : 'Loading your progress...'}
+        {overview ? `You have solved ${overview.solved} of ${overview.total} problems.` : failed ? 'Your solved problems are safe. We just cannot show them right now.' : 'Loading your progress...'}
       </p>
+
+      {failed && <div className="card mb-5"><LoadError compact title="Could not load your progress" onRetry={load} /></div>}
 
       <div className="grid md:grid-cols-2 gap-5">
         {!overview && !failed && [0, 1, 2].map((i) => <Skeleton key={i} variant="rectangular" className="h-44 w-full" />)}

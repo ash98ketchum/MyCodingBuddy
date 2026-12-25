@@ -2,7 +2,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, LogIn, LucideIcon } from 'lucide-react';
-import { Badge, Button, Skeleton } from '@/components/ui';
+import { Badge, LoadError, Skeleton } from '@/components/ui';
 import { ContestStatus } from '@/services/contestApi';
 
 const STATUS_STYLES: Record<ContestStatus, { label: string; className: string }> = {
@@ -31,19 +31,16 @@ export const EmptyState: React.FC<{ icon: LucideIcon; title: string; children?: 
   </div>
 );
 
-export const ErrorState: React.FC<{ title: string; onRetry?: () => void }> = ({ title, onRetry }) => (
-  <EmptyState icon={AlertTriangle} title={title}>
-    {onRetry ? (
-      <Button size="sm" variant="outline" className="mt-2" onClick={onRetry}>
-        Try again
-      </Button>
-    ) : (
+export const ErrorState: React.FC<{ title: string; onRetry?: () => void }> = ({ title, onRetry }) =>
+  onRetry ? (
+    <div className="card"><LoadError title={title} onRetry={onRetry} /></div>
+  ) : (
+    <EmptyState icon={AlertTriangle} title={title}>
       <Link to="/contests" className="text-accent-700 hover:underline">
         Back to contests
       </Link>
-    )}
-  </EmptyState>
-);
+    </EmptyState>
+  );
 
 export const SignInPrompt: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-accent/5">

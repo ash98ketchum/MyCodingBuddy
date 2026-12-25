@@ -1,7 +1,8 @@
 // frontend/src/pages/AdminDashboard.tsx
 import React, { useEffect, useState } from 'react';
 import adminApi from '@/services/adminAuthApi';
-import { Button } from '@/components/ui';
+import { CardsSkeleton } from '@/components/PageSkeletons';
+import { LoadError } from '@/components/ui';
 import { DashboardStats } from '@/types';
 import { Users, FileCode, Trophy, DollarSign, School, Activity, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -35,12 +36,9 @@ const AdminDashboard = () => {
     <div className="max-w-7xl mx-auto px-4 py-8">
       <h1 className="text-3xl font-bold mb-8">Admin Dashboard</h1>
 
-      {!data && !failed && <p className="text-gray-500">Loading...</p>}
+      {!data && !failed && <CardsSkeleton cards={5} height="h-28" className="md:grid-cols-3 lg:grid-cols-5" />}
       {failed && (
-        <div className="card p-8 text-center">
-          <p className="mb-4 text-gray-600">Could not load the dashboard.</p>
-          <Button onClick={loadStats}>Try again</Button>
-        </div>
+        <div className="card"><LoadError title="Could not load the dashboard" onRetry={loadStats} /></div>
       )}
 
       {data && (

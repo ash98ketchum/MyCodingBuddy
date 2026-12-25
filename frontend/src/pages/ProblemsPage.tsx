@@ -1,5 +1,5 @@
 // frontend/src/pages/ProblemsPage.tsx
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore, useProblemStore } from '@/store';
 import { Problem } from '@/types';
@@ -9,7 +9,7 @@ import { acceptance } from '@/services/verdicts';
 import { Bookmark, CheckCircle, CircleDot, Search, Filter, List, Rows3, Shuffle, TrendingUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
-import { Badge, Button, Skeleton, Input } from '../components/ui';
+import { Badge, Button, LoadError, Skeleton, Input } from '../components/ui';
 
 const PAGE_SIZE = 20;
 
@@ -40,23 +40,19 @@ const ProblemsPage = () => {
       return next;
     }, { replace: true });
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadProblems = async () => {
-      try {
-        const allProblems = await api.getAllProblems();
-        if (!cancelled) setProblems(allProblems);
-      } catch {
-        if (!cancelled) setFailed(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    loadProblems();
-    return () => { cancelled = true; };
+  const loadProblems = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      setProblems(await api.getAllProblems());
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { loadProblems(); }, [loadProblems]);
 
   // Filter and sort problems
   const hasStatus: Record<string, (id: string) => boolean> = {
@@ -131,9 +127,8 @@ const ProblemsPage = () => {
 
   if (failed) {
     return (
-      <div className="container-custom py-24 text-center">
-        <h1 className="text-xl font-semibold mb-4">Could not load the problems</h1>
-        <Button onClick={() => window.location.reload()}>Try again</Button>
+      <div className="container-custom py-8">
+        <LoadError title="Could not load the problems" onRetry={loadProblems} />
       </div>
     );
   }

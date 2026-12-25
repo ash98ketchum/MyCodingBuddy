@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
+import { isOutage, watchServer } from './serverStatus';
 import toast from 'react-hot-toast';
 import { useAdminAuthStore } from '../store/adminAuthStore';
 import { API_URL } from './config';
@@ -13,6 +14,8 @@ class AdminAuthApiService {
                 'Content-Type': 'application/json',
             },
         });
+
+        watchServer(this.api);
 
         // Request interceptor
         this.api.interceptors.request.use(
@@ -52,7 +55,8 @@ class AdminAuthApiService {
                     toast.error('Admin session expired. Please login again.');
                 } else {
                     // Don't toast on initial load check errors to avoid spam
-                    if (error.config?.url !== '/auth/profile') {
+                    const isLoad = error.config?.method?.toUpperCase() === 'GET';
+                    if (error.config?.url !== '/auth/profile' && !(isLoad && isOutage(error))) {
                         toast.error(message);
                     }
                 }

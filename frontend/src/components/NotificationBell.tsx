@@ -6,6 +6,7 @@ import { usePolling } from '@/components/contest/contestUtils';
 import { formatDateTime } from '@/components/contest/contestUtils';
 import { toPlainText } from '@/services/plainText';
 import { Notification } from '@/types';
+import { LoadError, Skeleton } from './ui';
 
 const REFRESH_MS = 60_000;
 
@@ -40,12 +41,12 @@ export const NotificationBell: React.FC = () => {
     };
   }, [open]);
 
-  const toggle = async () => {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
+  const toggle = () => {
+    setOpen(!open);
+    if (!open) load();
+  };
+
+  const load = async () => {
     setItems(null);
     setFailed(false);
     try {
@@ -76,9 +77,12 @@ export const NotificationBell: React.FC = () => {
         <div className="fixed inset-x-2 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-96 max-h-[70vh] overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl z-50">
           <h2 className="px-4 py-3 font-semibold border-b border-gray-100">Notifications</h2>
           {failed ? (
-            <p className="p-6 text-center text-sm text-text-secondary">Could not load your notifications.</p>
+            <LoadError compact title="Could not load your notifications" onRetry={load} />
           ) : !items ? (
-            <p className="p-6 text-center text-sm text-text-secondary">Loading...</p>
+            <div role="status" className="p-4 space-y-3">
+              <span className="sr-only">Loading</span>
+              {[0, 1, 2].map((i) => <Skeleton key={i} variant="rectangular" className="h-14 w-full" />)}
+            </div>
           ) : items.length === 0 ? (
             <p className="p-6 text-center text-sm text-text-secondary">
               Nothing yet. You'll see contest reminders and replies to your discussions and comments here.

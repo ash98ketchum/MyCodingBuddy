@@ -11,7 +11,7 @@ import CreateDiscussionModal from '../components/CreateDiscussionModal';
 import { useAuthStore } from '@/store';
 import { ArrowLeft, ThumbsUp, ThumbsDown, MessageCircle, Pin, Lock, Pencil, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Badge, Button, Skeleton } from '../components/ui';
+import { Badge, Button, LoadError, Skeleton } from '../components/ui';
 import CommentThread from '../components/CommentThread';
 import toast from 'react-hot-toast';
 import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
@@ -23,6 +23,7 @@ const DiscussionDetailPage = () => {
     const signedOut = isGuest || !isAuthenticated;
     const [discussion, setDiscussion] = useState<Discussion | null>(null);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [lockedReason, setLockedReason] = useState<string | null>(null);
     const [commentContent, setCommentContent] = useState('');
     const [submittingComment, setSubmittingComment] = useState(false);
@@ -34,13 +35,15 @@ const DiscussionDetailPage = () => {
     usePageTitle(discussion?.title);
 
     const loadDiscussion = useCallback(async () => {
+        setFailed(false);
         try {
             const response = await api.getDiscussionById(id!);
             setDiscussion(response.data.discussion);
             setUserVote(response.data.discussion.userVote);
         } catch (error: any) {
-            // The API client already shows why, except for a missing discussion
-            if (error.response?.status === 403) setLockedReason(error.response.data.message);
+            const status = error.response?.status;
+            if (status === 403) setLockedReason(error.response.data.message);
+            else if (status !== 404) setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -137,6 +140,14 @@ const DiscussionDetailPage = () => {
                     <Skeleton variant="rectangular" className="h-64 w-full mb-6" />
                     <Skeleton variant="rectangular" className="h-48 w-full" />
                 </div>
+            </div>
+        );
+    }
+
+    if (!discussion && failed) {
+        return (
+            <div className="container-custom max-w-4xl py-8">
+                <LoadError title="Could not load this discussion" onRetry={() => { setLoading(true); loadDiscussion(); }} />
             </div>
         );
     }

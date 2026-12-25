@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store';
 import { Notification, Problem, PublicProfile } from '@/types';
 import { API_URL } from './config';
+import { isOutage, watchServer } from './serverStatus';
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -40,6 +41,8 @@ class ApiService {
         'Content-Type': 'application/json',
       },
     });
+
+    watchServer(this.api);
 
     // Request interceptor
     this.api.interceptors.request.use(
@@ -78,6 +81,11 @@ class ApiService {
           // The page shows it next to the field
         } else if (error.config?.silent || (isLogin && (!status || status === 401))) {
           // The page shows these itself
+        } else if (isOutage(error)) {
+          // The status banner covers pages that fail to load, but an action needs its own answer
+          if (error.config?.method?.toUpperCase() !== 'GET') {
+            toast.error('We could not reach the server. Please try again in a moment.');
+          }
         } else if (status === 429) {
           // Silently handle 429 — retryWithBackoff will catch this upstream;
           // only show toast if it's a mutation (non-GET)

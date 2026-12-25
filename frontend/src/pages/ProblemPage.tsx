@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Loader2, ArrowLeft, ArrowRight, Bookmark, ChevronRight, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, ChevronRight, Trophy } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import api from '@/services/api';
@@ -22,6 +22,8 @@ import CodeEditor from '@/components/CodeEditor';
 import JudgingOverlay from '@/components/problem/JudgingOverlay';
 import ResultPanel from '@/components/problem/ResultPanel';
 import SignInPrompt from '@/components/problem/SignInPrompt';
+import { TextSkeleton, WorkspaceSkeleton } from '@/components/PageSkeletons';
+import { LoadError } from '@/components/ui';
 import { CODE_TEMPLATES } from '@/components/problem/codeTemplates';
 
 // Lazy-load the heavy left-panel content
@@ -39,11 +41,7 @@ const TAB_CFG = [
   { id: 'results', label: 'Results' },
 ] as const;
 
-const LazyLoader = () => (
-  <div className="flex justify-center py-12">
-    <Loader2 className="w-5 h-5 animate-spin text-[#FFB22C]" />
-  </div>
-);
+const LazyLoader = () => <TextSkeleton dark />;
 
 // ── Page component ────────────────────────────────────────────────────────────
 export const ProblemPage: React.FC = () => {
@@ -59,6 +57,7 @@ export const ProblemPage: React.FC = () => {
   // Problem data
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
 
   // Submission state
@@ -112,7 +111,7 @@ export const ProblemPage: React.FC = () => {
       cancelled = true;
       activeRun.current?.abort();
     };
-  }, [slug, setLatestResult, setActiveLeftTab]);
+  }, [slug, attempt, setLatestResult, setActiveLeftTab]);
 
   // The editor store is shared by every problem, so load this problem's code before saving any
   useEffect(() => {
@@ -235,20 +234,15 @@ export const ProblemPage: React.FC = () => {
 
   // ── Loading state ────────────────────────────────────────────────────────────
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-[calc(100vh-4rem)] bg-[#0F1115]">
-        <Loader2 className="w-10 h-10 animate-spin text-[#FFB22C]" />
-      </div>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   if (!problem) {
     return (
       <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] bg-[#0F1115] gap-3">
-        <p className="text-2xl font-bold text-white">{loadFailed ? 'Could not load this problem' : 'Problem not found'}</p>
-        {loadFailed && (
-          <button onClick={() => window.location.reload()} className="text-gray-300 hover:text-white text-sm">Try again</button>
-        )}
+        {loadFailed
+          ? <LoadError dark compact title="Could not load this problem" onRetry={() => setAttempt((n) => n + 1)} />
+          : <p className="text-2xl font-bold text-white">Problem not found</p>}
         <button onClick={() => navigate(problemListPath())} className="text-[#FFB22C] hover:underline text-sm flex items-center gap-1">
           <ArrowLeft size={14} />Back to problems
         </button>

@@ -6,7 +6,8 @@ import { Trophy, Award, Calendar } from 'lucide-react';
 import { motion } from 'framer-motion';
 import api from '@/services/api';
 import { PublicProfile, User } from '@/types';
-import { Badge, Button, Card } from '../components/ui';
+import { Badge, Button, Card, LoadError, Skeleton } from '../components/ui';
+import { Loading } from '../components/PageSkeletons';
 import { ActivityCalendar, RatingGraph, SolvedProblems } from '../components/ProfileInsights';
 import { SubmissionDialog } from '../components/SubmissionDialog';
 import { ContestHistory } from '../components/ContestHistory';
@@ -17,6 +18,7 @@ const ACTIVITY_PAGE = 10;
 const ProfilePage = () => {
   const { user, isGuest, setAuth } = useAuthStore();
   const [profileData, setProfileData] = React.useState<any>(null);
+  const [attempt, setAttempt] = React.useState(0);
   const [recentActivity, setRecentActivity] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
 
@@ -50,6 +52,7 @@ const ProfilePage = () => {
 
   React.useEffect(() => {
     if (!signedInId) return;
+    setLoading(true);
     const fetchData = async () => {
       try {
         const { data } = await api.getProfile();
@@ -70,7 +73,7 @@ const ProfilePage = () => {
       }
     };
     fetchData();
-  }, [signedInId, setAuth, loadActivity]);
+  }, [signedInId, attempt, setAuth, loadActivity]);
 
   const loadMoreActivity = async () => {
     setLoadingMore(true);
@@ -103,7 +106,23 @@ const ProfilePage = () => {
   }
 
   if (loading && !profileData) { // Show loading only if we don't have data yet
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    return (
+      <Loading className="min-h-screen container-custom max-w-6xl py-8">
+        <Skeleton variant="rectangular" className="h-44 w-full mb-6" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} variant="rectangular" className="h-28 w-full" />)}
+        </div>
+        <Skeleton variant="rectangular" className="h-64 w-full" />
+      </Loading>
+    );
+  }
+
+  if (!profileData) {
+    return (
+      <div className="min-h-screen container-custom py-8">
+        <LoadError title="Could not load your profile" onRetry={() => setAttempt((n) => n + 1)} />
+      </div>
+    );
   }
 
   // Use profileData from API if available, otherwise fallback to store user (which might be stale but has basic info)

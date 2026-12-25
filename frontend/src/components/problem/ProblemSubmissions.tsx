@@ -1,7 +1,9 @@
 // frontend/src/components/problem/ProblemSubmissions.tsx
 import React, { useEffect, useState, useCallback } from 'react';
-import { CheckCircle, XCircle, Clock, Database, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, Database, ChevronRight, RefreshCw } from 'lucide-react';
 import api from '@/services/api';
+import { RowsSkeleton } from '@/components/PageSkeletons';
+import { LoadError } from '@/components/ui';
 import SignInPrompt from '@/components/problem/SignInPrompt';
 import { useAuthStore } from '@/store';
 import { formatMemory, formatTime, isPending, LANGUAGE_LABEL, verdictLabel } from '@/services/verdicts';
@@ -60,20 +62,11 @@ export const ProblemSubmissions: React.FC<{ problemId: string; onLoadCode: LoadC
     if (!signedIn) return <SignInPrompt>Sign in to see your submissions for this problem.</SignInPrompt>;
 
     if (loading) {
-        return (
-            <div className="flex justify-center items-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-[#FFB22C]" />
-            </div>
-        );
+        return <RowsSkeleton dark />;
     }
 
     if (failed) {
-        return (
-            <div className="py-16 text-center text-sm text-gray-400">
-                <p>Could not load your submissions.</p>
-                <button onClick={fetchHistory} className="mt-2 text-[#FFB22C] hover:underline">Try again</button>
-            </div>
-        );
+        return <LoadError dark compact title="Could not load your submissions" onRetry={fetchHistory} />;
     }
 
     return <SubmissionList submissions={submissions} total={total} onRefresh={fetchHistory} onLoadCode={onLoadCode} />;

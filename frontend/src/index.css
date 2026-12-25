@@ -138,7 +138,7 @@
 
   /* Skeleton Loaders */
   .skeleton {
-    @apply bg-gray-200 animate-pulse rounded;
+    @apply bg-gray-200 animate-pulse motion-reduce:animate-none rounded h-4;
   }
 
   .skeleton-text {
@@ -153,7 +153,7 @@
 
   /* Container */
   .container-custom {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+    @apply w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
   }
 
   /* Long-form text */

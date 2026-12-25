@@ -4,13 +4,16 @@ import { Link } from 'react-router-dom';
 import { Code2, Trophy, TrendingUp, Zap, Target, MessageSquare, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CountUp from 'react-countup';
-import { Button } from '../components/ui';
+import { Button, Skeleton } from '../components/ui';
+import { useServerStatus } from '@/services/serverStatus';
 import { useAuthStore } from '@/store';
 import { SignedInHome } from '../components/SignedInHome';
 
 const HomePage = () => {
   const signedIn = useAuthStore((state) => state.isAuthenticated && !state.isGuest);
   const [statsData, setStatsData] = React.useState<Record<'totalProblems' | 'totalUsers' | 'totalSubmissions' | 'totalContests', number> | null>(null);
+  const [statsFailed, setStatsFailed] = React.useState(false);
+  const recoveries = useServerStatus((state) => state.recoveries);
 
   React.useEffect(() => {
     if (signedIn) return;
@@ -18,23 +21,22 @@ const HomePage = () => {
     let cancelled = false;
 
     const fetchStats = async () => {
+      setStatsFailed(false);
       try {
         const { api } = await import('../services/api');
         const response: any = await api.getGlobalStats();
         if (!cancelled && response.success) {
           setStatsData(response.data);
         }
-      } catch (error) {
-        if (!cancelled) {
-          console.error('Failed to fetch global stats:', error);
-        }
+      } catch {
+        if (!cancelled) setStatsFailed(true); // the page works without them
       }
     };
 
     fetchStats();
 
     return () => { cancelled = true; };
-  }, [signedIn]);
+  }, [signedIn, recoveries]);
 
   const stats = statsData && [
     { value: statsData.totalProblems, label: 'Problems' },
@@ -139,6 +141,12 @@ const HomePage = () => {
 
             {/* Stats */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-20">
+              {!stats && !statsFailed && [0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex flex-col items-center gap-3">
+                  <Skeleton variant="rectangular" className="h-12 w-24" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
+              ))}
               {stats?.map((stat, index) => (
                 <motion.div
                   key={stat.label}

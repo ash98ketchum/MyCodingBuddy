@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Loader2, Lock, MessageCircle, Plus } from 'lucide-react';
+import { Lock, MessageCircle, Plus } from 'lucide-react';
 import api from '@/services/api';
 import { toPlainText } from '@/services/plainText';
 import { useAuthStore } from '@/store';
 import { Discussion, Problem } from '@/types';
 import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
 import CreateDiscussionModal from '@/components/CreateDiscussionModal';
+import { RowsSkeleton } from '@/components/PageSkeletons';
+import { LoadError } from '@/components/ui';
 import SignInPrompt from './SignInPrompt';
 
 const LIMIT = 20;
@@ -57,8 +59,8 @@ export const ProblemDiscussions: React.FC<{ problem: Problem }> = ({ problem }) 
                 </button>
             )}
 
-            {failed && <p className="py-8 text-center text-sm text-gray-400">Could not load the discussions. <button onClick={load} className="text-[#FFB22C] hover:underline">Try again</button></p>}
-            {!failed && !threads && <Loader2 className="mx-auto my-8 animate-spin text-[#FFB22C]" />}
+            {failed && <LoadError dark compact title="Could not load the discussions" onRetry={load} />}
+            {!failed && !threads && <RowsSkeleton dark />}
             {threads?.length === 0 && <p className="py-8 text-center text-sm text-gray-400">Nobody has asked about this problem yet.</p>}
             {threads?.map((thread) => (
                 <Link key={thread.id} to={`/discuss/${thread.id}`} className="block px-4 py-3 rounded-lg bg-[#1a1d23] border border-[#2B303B] hover:border-[#FFB22C]/50">

@@ -31,6 +31,7 @@ interface ProgramAdminState {
 
     // Status flags
     isFetchingInitial: boolean;
+    failedInitial: boolean;
     isAssigning: boolean;
     assignSuccess: boolean;
 
@@ -50,6 +51,7 @@ export const useProgramAdminStore = create<ProgramAdminState>((set, get) => ({
     selectedProblem: null,
 
     isFetchingInitial: false,
+    failedInitial: false,
     isAssigning: false,
     assignSuccess: false,
 
@@ -57,7 +59,7 @@ export const useProgramAdminStore = create<ProgramAdminState>((set, get) => ({
         const { isFetchingInitial } = get();
         if (isFetchingInitial) return;
 
-        set({ isFetchingInitial: true });
+        set({ isFetchingInitial: true, failedInitial: false });
         try {
             const [bloomRes, problemsRes] = await Promise.all([
                 programAdminApi.getBloomFilter(),
@@ -71,8 +73,7 @@ export const useProgramAdminStore = create<ProgramAdminState>((set, get) => ({
             });
         } catch (error) {
             console.error("Failed to fetch initial admin program data:", error);
-            toast.error("Failed to load program data.");
-            set({ isFetchingInitial: false });
+            set({ isFetchingInitial: false, failedInitial: true });
         }
     },
 

@@ -5,7 +5,8 @@ import api from '@/services/api';
 import { formatMemory, formatTime, isPending, LANGUAGE_LABEL, verdictLabel } from '@/services/verdicts';
 import { Submission } from '@/types';
 import Modal from './contest/Modal';
-import { Button } from './ui';
+import { TextSkeleton } from './PageSkeletons';
+import { Button, LoadError } from './ui';
 
 interface Props {
   id: string;
@@ -17,14 +18,16 @@ interface Props {
 export const SubmissionDialog: React.FC<Props> = ({ id, onClose, onLoad }) => {
   const [submission, setSubmission] = useState<Submission | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     api.getSubmission(id)
       .then(({ data }) => { if (!cancelled) setSubmission(data); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [id]);
+  }, [id, attempt]);
 
   const copy = async () => {
     try {
@@ -45,8 +48,8 @@ export const SubmissionDialog: React.FC<Props> = ({ id, onClose, onLoad }) => {
 
   return (
     <Modal title={submission?.problem ? `Submission: ${submission.problem.title}` : 'Submission'} onClose={onClose} wide>
-      {failed && <p className="py-8 text-center text-text-secondary">Could not load this submission.</p>}
-      {!failed && !submission && <p className="py-8 text-center text-text-secondary">Loading...</p>}
+      {failed && <LoadError compact title="Could not load this submission" onRetry={() => setAttempt((n) => n + 1)} />}
+      {!failed && !submission && <TextSkeleton lines={8} />}
       {submission && facts && (
         <div className="space-y-4 text-gray-900">
           <p className={`text-lg font-bold ${submission.verdict === 'ACCEPTED' ? 'text-success' : submission.judgeError || isPending(submission) ? 'text-gray-600' : 'text-error'}`}>
