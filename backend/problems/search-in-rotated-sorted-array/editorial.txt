@@ -1,0 +1,25 @@
+Use a binary search. If nums[low] <= nums[mid], the left half is sorted, otherwise the right half is. Check whether the target lies between the ends of the sorted half. If it does, search there, otherwise in the other half.
+
+**Complexity:** Time O(log n) after reading the input.
+
+```python
+import json
+nums = json.loads(input())
+target = int(input())
+low, high, answer = 0, len(nums) - 1, -1
+while low <= high:
+    mid = (low + high) // 2
+    if nums[mid] == target:
+        answer = mid
+        break
+    if nums[low] <= nums[mid]:
+        if nums[low] <= target < nums[mid]:
+            high = mid - 1
+        else:
+            low = mid + 1
+    elif nums[mid] < target <= nums[high]:
+        low = mid + 1
+    else:
+        high = mid - 1
+print(answer)
+```

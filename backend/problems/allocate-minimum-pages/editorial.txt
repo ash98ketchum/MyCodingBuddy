@@ -1,0 +1,31 @@
+With more students than books the answer is -1. Otherwise, for a page limit, give each student books in order until the next one would break the limit. This uses the fewest students. The smallest limit that needs at most k students is the answer. It lies between the thickest book and the sum of all pages, and a binary search finds it.
+
+**Complexity:** Time O(n log(sum of pages)).
+
+```python
+import sys
+data = list(map(int, sys.stdin.read().split()))
+n, k = data[0], data[1]
+books = data[2:n + 2]
+
+def students(limit):
+    count, pages = 1, 0
+    for b in books:
+        pages += b
+        if pages > limit:
+            count += 1
+            pages = b
+    return count
+
+if k > n:
+    print(-1)
+else:
+    low, high = max(books), sum(books)
+    while low < high:
+        mid = (low + high) // 2
+        if students(mid) <= k:
+            high = mid
+        else:
+            low = mid + 1
+    print(low)
+```

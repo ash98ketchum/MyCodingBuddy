@@ -1,0 +1,18 @@
+Square x again and again to get x, x^2, x^4, x^8 and so on. The binary digits of n tell you which of these to multiply. For x^10 they are x^8 and x^2. If n is negative, use 1 / x and -n.
+
+**Complexity:** Time O(log |n|).
+
+```python
+x, n = input().split()
+x, n = float(x), int(n)
+if n < 0:
+    x, n = 1 / x, -n
+result = 1.0
+while n:
+    if n % 2:
+        result *= x
+    n //= 2
+    if n:
+        x *= x
+print(f'{result:.5f}')
+```

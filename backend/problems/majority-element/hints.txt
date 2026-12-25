@@ -1,0 +1,2 @@
+Counting with a dictionary works. Can you do it with one counter?
+Pair each majority element with a different element. Who is left over?

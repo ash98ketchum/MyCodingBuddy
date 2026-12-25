@@ -1,0 +1,17 @@
+Try all 2n - 1 middles and extend to both sides while the characters are equal. Keep the longest result, and replace it only by a strictly longer one. The middles go from left to right, so among equally long palindromes the first one stays.
+
+**Complexity:** Time O(n^2), extra memory O(1).
+
+```python
+s = input().strip()
+start, length = 0, 1
+for middle in range(2 * len(s) - 1):
+    left = middle // 2
+    right = left + middle % 2
+    while left >= 0 and right < len(s) and s[left] == s[right]:
+        left -= 1
+        right += 1
+    if right - left - 1 > length:
+        start, length = left + 1, right - left - 1
+print(s[start:start + length])
+```

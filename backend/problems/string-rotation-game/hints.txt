@@ -1,0 +1,2 @@
+A rotation cuts the string at one place and joins its two ends. How can that change the number of blocks?
+Cutting inside a block gives one more block. Joining two equal ends loses one.

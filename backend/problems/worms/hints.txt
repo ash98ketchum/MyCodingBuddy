@@ -1,0 +1,2 @@
+What is the label of the last worm in each pile?
+Those last labels are sorted. How do you search a sorted list quickly?

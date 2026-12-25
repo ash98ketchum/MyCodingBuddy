@@ -1,0 +1,2 @@
+In one dimension, prefix sums answer a range query with one subtraction. What is the same idea for a table?
+If you subtract the part above and the part on the left, one corner is subtracted twice.

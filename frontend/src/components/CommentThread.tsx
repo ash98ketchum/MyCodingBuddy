@@ -1,29 +1,39 @@
 // frontend/src/components/CommentThread.tsx
+import { FormattedText } from '@/components/FormattedText';
 import { useState } from 'react';
 import { Comment } from '@/types';
+import { UserLink } from './UserLink';
 import { useAuthStore } from '@/store';
 import api from '@/services/api';
 import { ThumbsUp, ThumbsDown, Reply, Edit, Trash2, Check } from 'lucide-react';
 import { Button } from './ui';
 import toast from 'react-hot-toast';
 
+type VoteState = { upvotes: number; downvotes: number; userVote: 'UP' | 'DOWN' | null };
+
 interface CommentThreadProps {
     comments: Comment[];
     discussionAuthorId: string;
+    isClosed?: boolean;
     onReload: () => void;
     depth?: number;
 }
 
-const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: CommentThreadProps) => {
-    const { user } = useAuthStore();
+const CommentThread = ({ comments, discussionAuthorId, isClosed = false, onReload, depth = 0 }: CommentThreadProps) => {
+    const { user, isGuest, isAuthenticated } = useAuthStore();
+    const signedOut = isGuest || !isAuthenticated;
     const [replyingTo, setReplyingTo] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [replyContent, setReplyContent] = useState('');
     const [editContent, setEditContent] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [votes, setVotes] = useState<Record<string, VoteState>>({});
+    const [votingId, setVotingId] = useState<string | null>(null);
 
     const handleReply = async (parentId: string) => {
-        if (!replyContent.trim()) return;
+        if (!replyContent.trim() || submitting) return;
 
+        setSubmitting(true);
         try {
             await api.createComment({
                 discussionId: comments[0]?.discussionId || '',
@@ -36,6 +46,8 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
             toast.success('Reply posted!');
         } catch (error) {
             console.error('Failed to post reply:', error);
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -75,13 +87,45 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
         }
     };
 
-    const handleVote = async (commentId: string, type: 'UP' | 'DOWN') => {
+    const getVotes = (comment: Comment): VoteState =>
+        votes[comment.id] ?? {
+            upvotes: comment.upvotes,
+            downvotes: comment.downvotes,
+            userVote: (comment as Comment & Partial<VoteState>).userVote ?? null,
+        };
+
+    const handleVote = async (comment: Comment, type: 'UP' | 'DOWN') => {
+        if (votingId) return;
+        if (signedOut) {
+            toast('Sign in to vote');
+            return;
+        }
+
+        setVotingId(comment.id);
         try {
-            await api.vote({ type, commentId });
-            onReload();
+            const target = { commentId: comment.id };
+            const response: any = getVotes(comment).userVote === type
+                ? await api.removeVote(target)
+                : await api.vote({ type, ...target });
+            setVotes((current) => ({ ...current, [comment.id]: response.data }));
         } catch (error) {
             console.error('Failed to vote:', error);
+        } finally {
+            setVotingId(null);
         }
+    };
+
+    const handleReplyClick = (commentId: string) => {
+        if (signedOut) {
+            toast('Sign in to reply');
+            return;
+        }
+        if (user?.needsEmailVerification) {
+            toast('Confirm your email address to reply');
+            return;
+        }
+        setReplyContent('');
+        setReplyingTo(replyingTo === commentId ? null : commentId);
     };
 
     const formatTime = (dateString: string) => {
@@ -107,9 +151,10 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                 const canDelete = isAuthor || user?.role === 'ADMIN';
                 const canMarkAsAccepted = user?.id === discussionAuthorId;
                 const isEditing = editingId === comment.id;
+                const { upvotes, downvotes, userVote } = getVotes(comment);
 
                 return (
-                    <div key={comment.id} className={`${depth > 0 ? 'mb-4' : 'card p-5 mb-4'}`}>
+                    <div key={comment.id} id={`comment-${comment.id}`} className={`${depth > 0 ? 'mb-4' : 'card p-5 mb-4'}`}>
                         {/* Comment header */}
                         <div className="flex items-start gap-3 mb-3">
                             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-accent to-secondary flex items-center justify-center text-white font-medium shrink-0">
@@ -117,7 +162,7 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-semibold">{comment.user.username}</span>
+                                    <UserLink username={comment.user.username} className="font-semibold" />
                                     {comment.user.rating && (
                                         <span className="text-xs text-accent font-medium">{comment.user.rating}</span>
                                     )}
@@ -145,6 +190,7 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                             <div className="mb-3">
                                 <textarea
                                     rows={3}
+                                    maxLength={5000}
                                     value={editContent}
                                     onChange={(e) => setEditContent(e.target.value)}
                                     className="w-full px-4 py-2 rounded-lg border-2 border-gray-200 focus:border-accent focus:outline-none transition-colors resize-none mb-2"
@@ -166,9 +212,7 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                                 </div>
                             </div>
                         ) : (
-                            <p className="text-gray-900 dark:text-gray-100 mb-3 whitespace-pre-wrap">
-                                {comment.content}
-                            </p>
+                            <FormattedText text={comment.content} className="text-gray-900 dark:text-gray-100 mb-3" />
                         )}
 
                         {/* Comment actions */}
@@ -176,25 +220,33 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                             {/* Vote buttons */}
                             <div className="flex items-center gap-2">
                                 <button
-                                    onClick={() => handleVote(comment.id, 'UP')}
-                                    className="flex items-center gap-1 hover:text-accent transition-colors"
+                                    onClick={() => handleVote(comment, 'UP')}
+                                    disabled={isAuthor}
+                                    title={isAuthor ? "You can't vote on your own comment" : undefined}
+                                    aria-label="Upvote"
+                                    aria-pressed={userVote === 'UP'}
+                                    className={`flex items-center gap-1 hover:text-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${userVote === 'UP' ? 'text-accent' : ''}`}
                                 >
                                     <ThumbsUp size={16} />
-                                    <span>{comment.upvotes}</span>
+                                    <span>{upvotes}</span>
                                 </button>
                                 <button
-                                    onClick={() => handleVote(comment.id, 'DOWN')}
-                                    className="flex items-center gap-1 hover:text-error transition-colors"
+                                    onClick={() => handleVote(comment, 'DOWN')}
+                                    disabled={isAuthor}
+                                    title={isAuthor ? "You can't vote on your own comment" : undefined}
+                                    aria-label="Downvote"
+                                    aria-pressed={userVote === 'DOWN'}
+                                    className={`flex items-center gap-1 hover:text-error transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${userVote === 'DOWN' ? 'text-error' : ''}`}
                                 >
                                     <ThumbsDown size={16} />
-                                    <span>{comment.downvotes}</span>
+                                    <span>{downvotes}</span>
                                 </button>
                             </div>
 
                             {/* Reply button */}
-                            {depth < 3 && (
+                            {depth < 3 && !isClosed && (
                                 <button
-                                    onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
+                                    onClick={() => handleReplyClick(comment.id)}
                                     className="flex items-center gap-1 text-text-secondary hover:text-accent transition-colors"
                                 >
                                     <Reply size={16} />
@@ -244,13 +296,14 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                             <div className="mt-3 ml-13">
                                 <textarea
                                     rows={3}
+                                    maxLength={5000}
                                     placeholder="Write your reply..."
                                     value={replyContent}
                                     onChange={(e) => setReplyContent(e.target.value)}
                                     className="w-full px-4 py-2 rounded-lg border-2 border-gray-200 focus:border-accent focus:outline-none transition-colors resize-none mb-2"
                                 />
                                 <div className="flex gap-2">
-                                    <Button size="sm" onClick={() => handleReply(comment.id)}>
+                                    <Button size="sm" disabled={submitting} onClick={() => handleReply(comment.id)}>
                                         Reply
                                     </Button>
                                     <Button
@@ -273,6 +326,7 @@ const CommentThread = ({ comments, discussionAuthorId, onReload, depth = 0 }: Co
                                 <CommentThread
                                     comments={comment.replies}
                                     discussionAuthorId={discussionAuthorId}
+                                    isClosed={isClosed}
                                     onReload={onReload}
                                     depth={depth + 1}
                                 />

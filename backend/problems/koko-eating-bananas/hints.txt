@@ -1,0 +1,2 @@
+How many hours does a pile of p bananas take at speed k?
+Eating faster never takes longer, so search for the speed with a binary search.

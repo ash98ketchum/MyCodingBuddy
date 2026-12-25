@@ -1,0 +1,12 @@
+Divide n by 10 until nothing is left and count the steps. Each division removes one digit. Counting the characters of the number as text works too.
+
+**Complexity:** Time O(number of digits).
+
+```python
+n = int(input())
+digits = 0
+while n > 0:
+    n //= 10
+    digits += 1
+print(digits)
+```

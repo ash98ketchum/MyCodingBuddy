@@ -1,10 +1,15 @@
 
 import fs from 'fs';
 import path from 'path';
+import prisma from '@/config/database';
 
 export interface FileTestCase {
     input: string;
     expectedOutput: string;
+}
+
+export interface JudgeTestCase extends FileTestCase {
+    isSample: boolean;
 }
 
 export interface ProblemMeta {
@@ -12,10 +17,12 @@ export interface ProblemMeta {
     title: string;
     description: string;
     constraints: string;
+    /** One hint per line in hints.txt. Both files are optional. */
+    hints: string[];
+    editorial: string | null;
 }
 
 const PROBLEMS_DIR = path.join(process.cwd(), 'problems');
-const CASE_SEP = '[[[CASE_SEPARATOR]]]';
 
 class ProblemLoaderService {
     private cache: Map<string, {
@@ -23,17 +30,19 @@ class ProblemLoaderService {
         samples: FileTestCase[];
         hidden: FileTestCase[];
     }> = new Map();
+    private initialized = false;
 
     /**
      * Initialize the loader by reading all folders in the problems directory.
      * Validates integrity and caches data in memory.
      */
     public initialize(): void {
+        this.initialized = true;
         console.log('🔍 [ProblemLoader] Initializing problem cache...');
 
         if (!fs.existsSync(PROBLEMS_DIR)) {
             console.warn(`⚠️  [ProblemLoader] Problems directory not found: ${PROBLEMS_DIR}`);
-            console.warn(`   → Submissions will fail until problems/ is available.`);
+            console.warn(`   → Falling back to test cases stored in the database.`);
             return; // graceful degradation — don't crash the server
         }
 
@@ -79,6 +88,13 @@ class ProblemLoaderService {
             const statement = fs.readFileSync(path.join(problemDir, 'problem-statement.txt'), 'utf8').trim();
             const constraints = fs.readFileSync(path.join(problemDir, 'constraints.txt'), 'utf8').trim();
 
+            const readOptional = (file: string) => {
+                const filePath = path.join(problemDir, file);
+                return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8').trim() : '';
+            };
+            const hints = readOptional('hints.txt').split('\n').map(s => s.trim()).filter(Boolean);
+            const editorial = readOptional('editorial.txt') || null;
+
             if (!title) throw new Error(`[ProblemLoader] Title is empty for problem: ${slug}`);
 
             const samples = this.parseTestCases(
@@ -96,7 +112,7 @@ class ProblemLoaderService {
             );
 
             this.cache.set(slug, {
-                meta: { slug, title, description: statement, constraints },
+                meta: { slug, title, description: statement, constraints, hints, editorial },
                 samples,
                 hidden
             });
@@ -116,10 +132,6 @@ class ProblemLoaderService {
         const inputs = inputBlob.trim().split(marker).map(s => s.trim());
         const outputs = outputBlob.trim().split(marker).map(s => s.trim());
 
-        if (slug === 'longest-substring-without-repeating-characters') {
-            console.log(`[ProblemLoader] DEBUG for ${slug}: inputs=${inputs.length}, outputs=${outputs.length}`);
-        }
-
         if (inputs.length !== outputs.length) {
             console.error(`[ProblemLoader] ERROR: Count mismatch for ${slug} (${type})`);
             console.error(`   Inputs found: ${inputs.length}, Outputs found: ${outputs.length}`);
@@ -133,15 +145,55 @@ class ProblemLoaderService {
     }
 
     public getProblemMeta(slug: string): ProblemMeta | undefined {
-        return this.cache.get(slug)?.meta;
+        return this.getCached(slug)?.meta;
     }
 
     public getSampleTestCases(slug: string): FileTestCase[] {
-        return this.cache.get(slug)?.samples || [];
+        return this.getCached(slug)?.samples || [];
     }
 
     public getHiddenTestCases(slug: string): FileTestCase[] {
-        return this.cache.get(slug)?.hidden || [];
+        return this.getCached(slug)?.hidden || [];
+    }
+
+    /**
+     * Test cases used for judging: from the problem's folder when it has one,
+     * otherwise from the TestCase table (problems created through the admin API).
+     */
+    public async getTestCases(
+        problem: { id: string; slug: string; sampleInput: string; sampleOutput: string },
+        sampleOnly: boolean
+    ): Promise<JudgeTestCase[]> {
+        const cached = this.getCached(problem.slug);
+        if (cached) {
+            if (sampleOnly) return cached.samples.map(tc => ({ ...tc, isSample: true }));
+
+            const samples = new Map(cached.samples.map(tc => [tc.input, tc.expectedOutput]));
+            return cached.hidden.map(tc => ({
+                ...tc,
+                isSample: samples.get(tc.input) === tc.expectedOutput,
+            }));
+        }
+
+        const rows = await prisma.testCase.findMany({
+            where: { problemId: problem.id },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        });
+        const testCases = rows.map(tc => ({
+            input: tc.input,
+            expectedOutput: tc.expectedOutput,
+            isSample: tc.isSample && !tc.isHidden,
+        }));
+        if (!sampleOnly) return testCases;
+
+        const samples = testCases.filter(tc => tc.isSample);
+        if (samples.length > 0 || !problem.sampleOutput) return samples;
+        return [{ input: problem.sampleInput, expectedOutput: problem.sampleOutput, isSample: true }];
+    }
+
+    private getCached(slug: string) {
+        if (!this.initialized) this.initialize();
+        return this.cache.get(slug);
     }
 
     public getAllSlugs(): string[] {

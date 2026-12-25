@@ -1,0 +1,2 @@
+Every domino covers two squares. What is the most you could ever fit?
+Try to reach that limit row by row.

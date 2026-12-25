@@ -1,13 +1,16 @@
-// @ts-nocheck
 // backend/src/controllers/comment.controller.ts
 import { Response } from 'express';
 import { AuthRequest } from '@/middleware/auth';
 import prisma from '@/config/database';
 import { AppError } from '@/middleware/error';
+import { assertDiscussionOpen } from '@/controllers/discussion.controller';
+import { lockTarget } from '@/controllers/vote.controller';
 
 // Create comment
 export const createComment = async (req: AuthRequest, res: Response) => {
-    const { discussionId, content, parentId } = req.body;
+    const discussionId = req.params.discussionId as string;
+    const { parentId } = req.body;
+    const content = req.body.content.trim();
     const userId = req.user!.userId;
 
     // Check if discussion exists
@@ -22,6 +25,7 @@ export const createComment = async (req: AuthRequest, res: Response) => {
     if (discussion.isClosed) {
         throw new AppError('Cannot comment on closed discussion', 403);
     }
+    await assertDiscussionOpen(discussion.problemId, req.user);
 
     // If parentId provided, check if parent comment exists
     if (parentId) {
@@ -66,7 +70,7 @@ export const createComment = async (req: AuthRequest, res: Response) => {
 // Update comment
 export const updateComment = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { content } = req.body;
+    const content = req.body.content.trim();
     const userId = req.user!.userId;
 
     if (!id || typeof id !== 'string') {
@@ -159,35 +163,35 @@ export const markAsAccepted = async (req: AuthRequest, res: Response) => {
     }
 
     // Only discussion author can mark as accepted
-    if (comment.discussion!.userId !== userId) {
+    if (comment.discussion.userId !== userId) {
         throw new AppError('Only discussion author can mark answer as accepted', 403);
     }
 
-    // Unmark previously accepted answer in this discussion
-    await prisma.comment.updateMany({
-        where: {
-            discussionId: comment.discussionId,
-            isAccepted: true,
-        },
-        data: {
-            isAccepted: false,
-        },
-    });
+    // The lock stops two simultaneous requests from accepting two answers.
+    // Raw SQL leaves "updatedAt" alone, so accepting doesn't mark a comment as edited.
+    const updated = await prisma.$transaction(async (tx) => {
+        await lockTarget(tx, { discussionId: comment.discussionId });
+        await tx.$executeRaw`
+            UPDATE "Comment" SET "isAccepted" = ("id" = ${id})
+            WHERE "discussionId" = ${comment.discussionId} AND ("isAccepted" OR "id" = ${id})`;
 
-    // Mark this comment as accepted
-    const updated = await prisma.comment.update({
-        where: { id },
-        data: { isAccepted: true },
-        include: {
-            user: {
-                select: {
-                    id: true,
-                    username: true,
-                    avatar: true,
+        return tx.comment.findUnique({
+            where: { id },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        avatar: true,
+                    },
                 },
             },
-        },
+        });
     });
+
+    if (!updated) {
+        throw new AppError('Comment not found', 404);
+    }
 
     res.json({
         success: true,

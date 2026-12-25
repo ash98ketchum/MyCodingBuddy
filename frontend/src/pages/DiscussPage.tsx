@@ -1,33 +1,42 @@
 // frontend/src/pages/DiscussPage.tsx
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Discussion } from '@/types';
 import api from '@/services/api';
-import { Search, MessageSquare, Plus, TrendingUp, Clock, MessageCircle } from 'lucide-react';
+import { parseTags } from '@/services/tags';
+import { useAuthStore } from '@/store';
+import toast from 'react-hot-toast';
+import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
+import { Search, MessageSquare, Plus, MessageCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Badge, Skeleton, Input, Button } from '../components/ui';
+import { Skeleton, Input, Button } from '../components/ui';
 import CreateDiscussionModal from '../components/CreateDiscussionModal';
 import DiscussionCard from '../components/DiscussionCard';
 
+const PAGE_SIZE = 20;
+
 const DiscussPage = () => {
+    const navigate = useNavigate();
+    const { user, isGuest, isAuthenticated } = useAuthStore();
+    const signedOut = isGuest || !isAuthenticated;
     const [discussions, setDiscussions] = useState<Discussion[]>([]);
+    const [total, setTotal] = useState(0);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTag, setSelectedTag] = useState<string>('all');
     const [sortBy, setSortBy] = useState<'recent' | 'popular' | 'unanswered'>('recent');
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [showConfirmEmail, setShowConfirmEmail] = useState(false);
 
-    useEffect(() => {
-        loadDiscussions();
-    }, [sortBy]);
-
-    const loadDiscussions = async () => {
+    const loadDiscussions = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
-            const response = await api.getDiscussions({ sort: sortBy });
+            const response = await api.getDiscussions({ sort: sortBy, limit: PAGE_SIZE });
             setDiscussions(response.data.discussions || []);
+            setTotal(response.data.pagination?.total ?? 0);
         } catch (error: any) {
             console.error('Failed to load discussions:', error);
             const errorMessage = error.response?.data?.message || error.message || 'Failed to load discussions. Please try again.';
@@ -36,13 +45,47 @@ const DiscussPage = () => {
         } finally {
             setLoading(false);
         }
+    }, [sortBy]);
+
+    useEffect(() => {
+        loadDiscussions();
+    }, [loadDiscussions]);
+
+    const loadMore = async () => {
+        setLoadingMore(true);
+        try {
+            const page = Math.floor(discussions.length / PAGE_SIZE) + 1;
+            const response = await api.getDiscussions({ sort: sortBy, page, limit: PAGE_SIZE });
+            setDiscussions((current) => {
+                const known = new Set(current.map((d) => d.id));
+                return [...current, ...response.data.discussions.filter((d: Discussion) => !known.has(d.id))];
+            });
+            setTotal(response.data.pagination?.total ?? 0);
+        } catch (error) {
+            console.error('Failed to load more discussions:', error);
+        } finally {
+            setLoadingMore(false);
+        }
     };
 
-    const handleCreateDiscussion = async (data: { title: string; content: string; tags?: string; problemId?: string }) => {
+    const openCreateModal = () => {
+        if (signedOut) {
+            toast('Sign in to start a discussion');
+            navigate('/login');
+            return;
+        }
+        if (user?.needsEmailVerification) {
+            setShowConfirmEmail(true);
+            return;
+        }
+        setShowCreateModal(true);
+    };
+
+    const handleCreateDiscussion = async (data: { title: string; content: string; tags: string; problemId?: string }) => {
         try {
-            await api.createDiscussion(data);
-            setShowCreateModal(false);
-            loadDiscussions(); // Refresh list
+            const { data: created } = await api.createDiscussion(data);
+            toast.success('Discussion posted');
+            navigate(`/discuss/${created.id}`);
         } catch (error) {
             console.error('Failed to create discussion:', error);
         }
@@ -53,20 +96,12 @@ const DiscussPage = () => {
         const matchesSearch =
             discussion.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
             discussion.content.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesTag = selectedTag === 'all' || discussion.tags?.includes(selectedTag);
+        const matchesTag = selectedTag === 'all' || parseTags(discussion.tags).includes(selectedTag);
         return matchesSearch && matchesTag;
     });
 
     // Extract unique tags
-    const allTags = discussions.reduce<string[]>((tags, discussion) => {
-        if (discussion.tags) {
-            const discussionTags = discussion.tags.split(',').map(t => t.trim()).filter(Boolean);
-            discussionTags.forEach(tag => {
-                if (!tags.includes(tag)) tags.push(tag);
-            });
-        }
-        return tags;
-    }, []);
+    const allTags = [...new Set(discussions.flatMap((discussion) => parseTags(discussion.tags)))];
 
     // Error state
     if (error) {
@@ -123,17 +158,21 @@ const DiscussPage = () => {
                     <div>
                         <h1 className="text-4xl font-bold mb-2">Discussions</h1>
                         <p className="text-text-secondary text-lg">
-                            Connect with {discussions.length}+ discussions from the community
+                            Ask questions and share solutions with the community
                         </p>
                     </div>
                     <Button
-                        onClick={() => setShowCreateModal(true)}
+                        onClick={openCreateModal}
                         icon={<Plus size={18} />}
                         className="whitespace-nowrap"
                     >
                         New Discussion
                     </Button>
                 </motion.div>
+
+                {showConfirmEmail && user?.needsEmailVerification && (
+                    <div className="mb-6"><ConfirmEmailPrompt action="start a discussion" /></div>
+                )}
 
                 {/* Search and Filters */}
                 <motion.div
@@ -202,7 +241,7 @@ const DiscussPage = () => {
                     transition={{ delay: 0.2 }}
                 >
                     <div className="card p-4">
-                        <div className="text-2xl font-bold text-accent">{discussions.length}</div>
+                        <div className="text-2xl font-bold text-accent">{total}</div>
                         <div className="text-sm text-text-secondary">Total Discussions</div>
                     </div>
                     <div className="card p-4">
@@ -237,7 +276,7 @@ const DiscussPage = () => {
                                     : 'Be the first to start a discussion!'}
                             </p>
                             {!searchQuery && selectedTag === 'all' && (
-                                <Button onClick={() => setShowCreateModal(true)} icon={<Plus size={18} />}>
+                                <Button onClick={openCreateModal} icon={<Plus size={18} />}>
                                     Create Discussion
                                 </Button>
                             )}
@@ -259,7 +298,14 @@ const DiscussPage = () => {
                 {/* Results count */}
                 {filteredDiscussions.length > 0 && (
                     <div className="mt-6 text-center text-sm text-text-secondary">
-                        Showing {filteredDiscussions.length} of {discussions.length} discussions
+                        Showing {filteredDiscussions.length} of {total} discussions
+                    </div>
+                )}
+                {discussions.length < total && (
+                    <div className="mt-4 text-center">
+                        <Button variant="secondary" onClick={loadMore} loading={loadingMore}>
+                            Load more
+                        </Button>
                     </div>
                 )}
             </div>

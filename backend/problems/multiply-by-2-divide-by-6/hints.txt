@@ -1,0 +1,2 @@
+6 = 2 * 3. How do the moves change the number of twos and threes in n?
+A division removes one 2 and one 3. A multiplication adds one 2.

@@ -18,7 +18,7 @@ export const CollegePerformanceCharts: React.FC = () => {
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                         <Activity className="w-5 h-5 text-accent" />
-                        7-Day Solve Rate Curve
+                        Problems Solved, Last 7 Days
                     </h3>
                 </div>
                 <div className="h-[300px]">
@@ -32,7 +32,7 @@ export const CollegePerformanceCharts: React.FC = () => {
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                             <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
-                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+                            <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
                             <Tooltip
                                 contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                             />
@@ -54,14 +54,14 @@ export const CollegePerformanceCharts: React.FC = () => {
                     <div className="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-2xl pointer-events-none" />
                     <Clock className="w-8 h-8 text-blue-400 mb-4" />
                     <h4 className="text-gray-400 font-medium mb-1">Avg Execution Time</h4>
-                    <p className="text-3xl font-bold">{performance.avgExecutionTime}ms</p>
+                    <p className="text-3xl font-bold">{performance.avgExecutionTime === null ? 'No data' : `${performance.avgExecutionTime}ms`}</p>
                 </div>
 
                 <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm relative overflow-hidden">
                     <div className="absolute -right-4 -top-4 w-24 h-24 bg-accent/5 rounded-full blur-2xl pointer-events-none" />
                     <RotateCcw className="w-8 h-8 text-accent mb-4" />
-                    <h4 className="text-gray-500 font-medium mb-1">Avg Attempts / AC</h4>
-                    <p className="text-3xl font-bold text-gray-900">{performance.avgAttempts}</p>
+                    <h4 className="text-gray-500 font-medium mb-1">Avg Attempts per Solved Problem</h4>
+                    <p className="text-3xl font-bold text-gray-900">{performance.avgAttempts ?? 'No data'}</p>
                 </div>
             </div>
         </div>

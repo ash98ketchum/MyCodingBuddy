@@ -1,0 +1,2 @@
+What does a power of two look like in binary?
+What does n & (n - 1) do to the last 1 bit?

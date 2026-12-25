@@ -1,0 +1,2 @@
+Cut the array in the middle. At least one of the halves is sorted. How do you recognise it?
+In a sorted half you can tell at once whether the target lies in it.

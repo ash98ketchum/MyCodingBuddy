@@ -1,0 +1,14 @@
+The last label of pile i is the sum of the first i piles. The pile with worm q is the first one whose last label is at least q, and a binary search finds it.
+
+**Complexity:** Time O(n + m log n).
+
+```python
+import sys
+from bisect import bisect_left
+from itertools import accumulate
+data = list(map(int, sys.stdin.read().split()))
+n = data[0]
+last = list(accumulate(data[1:n + 1]))
+for q in data[n + 2:]:
+    print(bisect_left(last, q) + 1)
+```

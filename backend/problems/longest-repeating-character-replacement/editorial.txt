@@ -1,0 +1,18 @@
+Slide a window over the string and count its letters. The cheapest plan keeps the most frequent letter and changes the rest. If that needs more than k changes, move the left end. `most` may keep its highest value so far: only a higher one can lead to a longer window.
+
+**Complexity:** Time O(n).
+
+```python
+s = input().strip()
+k = int(input())
+count = {}
+left = most = best = 0
+for right, c in enumerate(s):
+    count[c] = count.get(c, 0) + 1
+    most = max(most, count[c])
+    if right - left + 1 - most > k:
+        count[s[left]] -= 1
+        left += 1
+    best = max(best, right - left + 1)
+print(best)
+```

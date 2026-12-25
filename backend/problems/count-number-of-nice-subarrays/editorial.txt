@@ -1,0 +1,18 @@
+Let `odd` be the number of odd values so far. A subarray ending here is nice if the prefix before it contains odd - k odd values. Count how often each prefix value has appeared and add up the matches.
+
+**Complexity:** Time O(n), memory O(n).
+
+```python
+import json
+nums = json.loads(input())
+k = int(input())
+seen = [0] * (len(nums) + 1)
+seen[0] = 1
+odd = result = 0
+for x in nums:
+    odd += x % 2
+    if odd >= k:
+        result += seen[odd - k]
+    seen[odd] += 1
+print(result)
+```

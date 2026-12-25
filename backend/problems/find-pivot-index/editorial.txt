@@ -1,0 +1,17 @@
+Calculate the total first. Walk from left to right while keeping the left sum. The index is a pivot when `left == total - left - nums[i]`. The first match is the leftmost one.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+total = sum(nums)
+left = 0
+answer = -1
+for i, x in enumerate(nums):
+    if left == total - left - x:
+        answer = i
+        break
+    left += x
+print(answer)
+```

@@ -1,0 +1,2 @@
+Look at one row of cubes. What does it look like after everything slides to the right?
+Compare the example's input and output. What has happened to the numbers?

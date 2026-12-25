@@ -1,0 +1,2 @@
+Put the numbers in a set. How can you tell that a number is the start of a sequence?
+Count only from the starts, so that no sequence is walked twice.

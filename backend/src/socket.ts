@@ -1,30 +1,66 @@
 // backend/src/socket.ts
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HttpServer } from 'http';
-
-let io: SocketIOServer | null = null;
-
 import { createAdapter } from '@socket.io/redis-adapter';
-import redis from './config/redis';
+import { Emitter } from '@socket.io/redis-emitter';
+import { config } from './config';
+import prisma from './config/database';
+import { createPubSubClient } from './config/redis';
+import { JwtPayload, verifyToken } from './utils/jwt';
+
+interface SocketBroadcaster {
+    to(room: string): { emit(event: string, ...args: any[]): unknown };
+    emit(event: string, ...args: any[]): unknown;
+}
+
+let io: SocketBroadcaster | null = null;
+
+const canViewSubmission = async (user: JwtPayload | undefined, submissionId: unknown) => {
+    if (!user || typeof submissionId !== 'string') return false;
+    if (user.role === 'ADMIN') return true;
+
+    const submission = await prisma.submission.findUnique({
+        where: { id: submissionId },
+        select: { userId: true },
+    });
+    return submission?.userId === user.userId;
+};
 
 export const initSocket = (server: HttpServer, corsOptions: any) => {
-    io = new SocketIOServer(server, {
+    const socketServer = new SocketIOServer(server, {
         cors: corsOptions,
     });
+    io = socketServer;
 
     // Use Redis Adapter for horizontal scaling and external emitters
-    const pubClient = redis.duplicate();
-    const subClient = redis.duplicate();
-    io.adapter(createAdapter(pubClient, subClient));
+    if (!config.redis.disabled) {
+        socketServer.adapter(createAdapter(createPubSubClient(), createPubSubClient()));
+    }
 
-    io.on('connection', (socket) => {
+    // Anonymous sockets may watch contests; only submission rooms need a user
+    socketServer.use((socket, next) => {
+        try {
+            socket.data.user = verifyToken(socket.handshake.auth?.token);
+        } catch {
+            socket.data.user = undefined;
+        }
+        next();
+    });
+
+    socketServer.on('connection', (socket) => {
         console.log(`🔌 Client connected to socket: ${socket.id}`);
 
         // Frontend will join a room named after their submission ID
-        socket.on('join_submission', (submissionId: string) => {
-            const room = `submission_${submissionId}`;
-            socket.join(room);
-            console.log(`📡 Socket ${socket.id} joined room ${room}`);
+        socket.on('join_submission', async (submissionId: string) => {
+            try {
+                if (!(await canViewSubmission(socket.data.user, submissionId))) {
+                    socket.emit('submission:error', { submissionId, message: 'Unauthorized access' });
+                    return;
+                }
+                socket.join(`submission_${submissionId}`);
+            } catch (error) {
+                console.error('❌ Failed to join submission room:', error);
+            }
         });
 
         // Contest rooms for live leaderboard updates
@@ -45,7 +81,12 @@ export const initSocket = (server: HttpServer, corsOptions: any) => {
         });
     });
 
-    return io;
+    return socketServer;
+};
+
+/** For processes without an HTTP server: events reach browsers through the API's Redis adapter. */
+export const initSocketEmitter = () => {
+    if (!config.redis.disabled) io = new Emitter(createPubSubClient());
 };
 
 export const getSocketIO = () => {

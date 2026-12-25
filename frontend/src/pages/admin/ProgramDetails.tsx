@@ -1,190 +1,99 @@
-import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
-import { Upload, Play, FileText, CheckCircle } from 'lucide-react';
-import { api } from '@/services/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, FileSpreadsheet, FilePlus, Loader2, School } from 'lucide-react';
+import { CollegeInvitationsList } from '@/components/admin/college/CollegeInvitationsList';
+import { Button } from '@/components/ui';
+import { programAdminApi, ProgramDetail } from '@/services/programAdminApi';
 
-const ProgramDetails = () => {
-    const { id } = useParams();
-    const [program, setProgram] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
+const linkClass = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50';
 
-    // Import State
-    const [csvContent, setCsvContent] = useState('');
-    const [importStatus, setImportStatus] = useState<any>(null);
+const ProgramDetails: React.FC = () => {
+    const { id = '' } = useParams<{ id: string }>();
+    const [program, setProgram] = useState<ProgramDetail | null>(null);
+    const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
 
-    // Pool State
-    const [problemIds, setProblemIds] = useState('');
-    const [difficulty, setDifficulty] = useState('BEGINNER');
-
-    useEffect(() => {
-        fetchDetails();
+    const fetchDetails = useCallback(async () => {
+        try {
+            setProgram(await programAdminApi.getProgram(id));
+            setStatus('ready');
+        } catch (error: any) {
+            setStatus(error.response?.status === 404 ? 'missing' : 'failed');
+        }
     }, [id]);
 
-    const fetchDetails = async () => {
-        try {
-            const res: any = await api.get(`/admin/program/details/${id}`);
-            setProgram(res.data || res);
-        } catch (error) {
-            console.error('Failed to fetch program details');
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(() => {
+        setStatus('loading');
+        fetchDetails();
+    }, [fetchDetails]);
 
-    const handleImport = async () => {
-        try {
-            const res: any = await api.post(`/admin/programs/${id}/students`, { csvContent });
-            setImportStatus(res.data || res);
-        } catch (error: any) {
-            alert('Import failed: ' + error.message);
-        }
-    };
-
-    const handleAddPool = async () => {
-        try {
-            const ids = problemIds.split(',').map(s => s.trim()).filter(Boolean);
-            await api.post(`/admin/programs/${id}/pool`, {
-                problemIds: ids,
-                difficultyTag: difficulty
-            });
-            alert('Problems added to pool');
-            setProblemIds('');
-            fetchDetails();
-        } catch (error: any) {
-            alert('Failed to add problems: ' + error.message);
-        }
-    };
-
-    const triggerAssignment = async () => {
-        if (!confirm('Run daily assignment now?')) return;
-        try {
-            const res: any = await api.post(`/admin/programs/${id}/assignment`);
-            const data = res.data || res;
-            alert(`Assignment Run: Assigned ${data.assigned} / ${data.totalStudents}`);
-        } catch (error: any) {
-            alert('Error: ' + error.message);
-        }
-    };
-
-    const triggerReport = async () => {
-        if (!confirm('Generate and email reports now?')) return;
-        try {
-            await api.post(`/admin/programs/${id}/report`);
-            alert('Reports generated and emailed.');
-        } catch (error: any) {
-            alert('Error: ' + error.message);
-        }
-    };
-
-    if (loading) return <div className="p-10 text-center flex items-center justify-center min-h-screen text-gray-500">Loading Program Data...</div>;
-    if (!program) return <div className="p-10 text-center flex items-center justify-center min-h-screen text-red-500 font-bold">Program not found</div>;
-
-    const studentCount = program?.students?.length || program?._count?.students || 0;
-    const poolCount = program?.problemPool?.length || program?._count?.assignments || 0;
+    if (status === 'loading') {
+        return <Loader2 className="mx-auto my-20 w-8 h-8 animate-spin text-accent" aria-label="Loading program" />;
+    }
+    if (status !== 'ready' || !program) {
+        return (
+            <div className="py-20 text-center">
+                <p className="mb-4 text-lg font-semibold text-gray-900">
+                    {status === 'missing' ? 'Program not found' : 'Could not load this program'}
+                </p>
+                {status === 'failed' && <Button onClick={fetchDetails}>Try again</Button>}
+                <Link to="/admin/programs" className="block mt-4 text-accent-700 hover:underline">All programs</Link>
+            </div>
+        );
+    }
 
     return (
-        <div className="p-6 space-y-6 max-w-7xl mx-auto">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+        <div className="max-w-7xl mx-auto space-y-6">
+            <Link to="/admin/programs" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900">
+                <ArrowLeft className="w-4 h-4" /> All programs
+            </Link>
+
+            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900">{program.name}</h1>
-                    <p className="text-gray-500 mt-1 font-medium">
-                        Students: {studentCount} | Pool: {poolCount}
+                    <p className="text-sm text-gray-500 mt-1">
+                        {program.id} · {program.startDate ? `Starts ${new Date(program.startDate).toLocaleDateString()}` : 'No start date'}
+                    </p>
+                    {program.description && <p className="text-gray-600 mt-2">{program.description}</p>}
+                    <p className="text-gray-500 mt-2 font-medium">
+                        {program._count.students} students · {program._count.assignments} assignments
                     </p>
                 </div>
-                <div className="flex gap-3">
-                    <Button onClick={triggerAssignment} variant="outline" className="border-blue-500 text-blue-400 hover:bg-blue-900">
-                        <Play className="w-4 h-4 mr-2" />
-                        Run Day
-                    </Button>
-                    <Button onClick={triggerReport} variant="outline" className="border-green-500 text-green-400 hover:bg-green-900">
-                        <FileText className="w-4 h-4 mr-2" />
-                        Gen Report
-                    </Button>
+                <div className="flex flex-wrap gap-3">
+                    <Link to={`/admin/college/${program.id}`} className={linkClass}><School className="w-4 h-4" /> Analytics</Link>
+                    <Link to="/admin/program/assign" className={linkClass}><FilePlus className="w-4 h-4" /> Assign problem</Link>
+                    <Link to="/admin/reports/eod" className={linkClass}><FileSpreadsheet className="w-4 h-4" /> EOD report</Link>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Student Import */}
-                <Card className="p-6 bg-gray-900 border-gray-800">
-                    <h2 className="text-lg font-semibold mb-4 flex items-center">
-                        <Upload className="w-4 h-4 mr-2 text-purple-400" /> Import Students
-                    </h2>
-                    <div className="space-y-4">
-                        <p className="text-xs text-gray-400">Paste CSV content (email,section)</p>
-                        <textarea
-                            value={csvContent}
-                            onChange={(e) => setCsvContent(e.target.value)}
-                            className="w-full h-32 bg-gray-800 border border-gray-700 rounded p-2 text-sm font-mono text-white"
-                            placeholder="student1@email.com, BEGINNER&#10;student2@email.com, INTERMEDIATE"
-                        />
-                        <Button onClick={handleImport} className="w-full bg-purple-600 hover:bg-purple-700">
-                            Import Students
-                        </Button>
-                        {importStatus && (
-                            <div className="mt-4 p-3 bg-gray-800 rounded text-sm">
-                                <p className="text-green-400">Success: {importStatus.success}</p>
-                                <p className="text-red-400">Failed: {importStatus.failed}</p>
-                                {importStatus.errors?.length > 0 && (
-                                    <ul className="mt-2 text-red-300 text-xs list-disc pl-4">
-                                        {importStatus.errors.map((e: string, i: number) => <li key={i}>{e}</li>)}
-                                    </ul>
-                                )}
-                            </div>
-                        )}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                <h2 className="text-xl font-bold text-gray-900 mb-4">Students</h2>
+                {program.students.length === 0 ? (
+                    <p className="py-6 text-center text-gray-500">No students yet. Invite some below.</p>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead className="bg-gray-50 text-gray-700 uppercase text-xs font-semibold">
+                                <tr>
+                                    <th className="px-4 py-3">Name</th>
+                                    <th className="px-4 py-3">Email</th>
+                                    <th className="px-4 py-3 text-right">Solved / assigned</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {program.students.map((student) => (
+                                    <tr key={student.id}>
+                                        <td className="px-4 py-3 font-medium text-gray-900">{student.name}</td>
+                                        <td className="px-4 py-3 text-gray-500">{student.email}</td>
+                                        <td className="px-4 py-3 text-right text-gray-900">{student.completed} / {student.assigned}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
-                </Card>
-
-                {/* Problem Pool */}
-                <Card className="p-6 bg-gray-900 border-gray-800">
-                    <h2 className="text-lg font-semibold mb-4 flex items-center">
-                        <CheckCircle className="w-4 h-4 mr-2 text-yellow-400" /> Add to Pool
-                    </h2>
-                    <div className="space-y-4">
-                        <div>
-                            <label className="text-sm text-gray-400">Difficulty Tag</label>
-                            <select
-                                value={difficulty}
-                                onChange={(e) => setDifficulty(e.target.value)}
-                                className="w-full bg-gray-800 mt-1 border border-gray-700 rounded p-2 text-white"
-                            >
-                                <option value="BEGINNER">BEGINNER</option>
-                                <option value="INTERMEDIATE">INTERMEDIATE</option>
-                                <option value="EXPERT">EXPERT</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label className="text-sm text-gray-400">Problem IDs (comma separated)</label>
-                            <input
-                                type="text"
-                                value={problemIds}
-                                onChange={(e) => setProblemIds(e.target.value)}
-                                className="w-full bg-gray-800 mt-1 border border-gray-700 rounded p-2 text-white"
-                                placeholder="cm1..., cm2..."
-                            />
-                        </div>
-                        <Button onClick={handleAddPool} className="w-full bg-yellow-600 hover:bg-yellow-700">
-                            Add Problems
-                        </Button>
-                    </div>
-                    <div className="mt-6 border-t border-gray-800 pt-4">
-                        <h3 className="text-sm font-semibold mb-2">Pool Stats</h3>
-                        <div className="grid grid-cols-3 gap-2 text-center text-xs text-gray-400">
-                            <div className="bg-gray-800 p-2 rounded">
-                                Beg: {program.problemPool.filter((p: any) => p.difficultyTag === 'BEGINNER').length}
-                            </div>
-                            <div className="bg-gray-800 p-2 rounded">
-                                Int: {program.problemPool.filter((p: any) => p.difficultyTag === 'INTERMEDIATE').length}
-                            </div>
-                            <div className="bg-gray-800 p-2 rounded">
-                                Exp: {program.problemPool.filter((p: any) => p.difficultyTag === 'EXPERT').length}
-                            </div>
-                        </div>
-                    </div>
-                </Card>
+                )}
             </div>
 
+            <CollegeInvitationsList collegeId={program.id} onInvited={fetchDetails} />
         </div>
     );
 };

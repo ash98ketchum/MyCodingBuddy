@@ -4,206 +4,185 @@
 // Reads jobs from the Bull queue, submits each test case to the self-hosted
 // Judge0 instance via the centralised judge0Client service, evaluates results,
 // and writes the final verdict to the database + emits it over WebSocket.
+//
+// Runs inside the API process in development, or standalone via `npm run worker`.
 
-import { submissionQueue } from '@/services/judge.service';
-import { judge0Client, JUDGE0_STATUS, Judge0Result } from '@/services/judge0Client.service';
+import { Prisma, Verdict } from '@prisma/client';
+import { config } from '@/config';
 import prisma from '@/config/database';
-import { Verdict } from '@prisma/client';
-import { getSocketIO } from '@/socket';
+import { submissionQueue } from '@/services/judge.service';
+import { judge0Client, JUDGE0_STATUS, resolveLimits } from '@/services/judge0Client.service';
 import { problemLoader } from '@/services/problemLoader.service';
+import { updateParticipantScore } from '@/services/contest.service';
+import { getSocketIO, initSocketEmitter } from '@/socket';
+import { evaluateCustomRun, evaluateResults, JUDGE_FAILURE_MESSAGE } from './testResults';
+import { lockUser, recordSolve } from './userProgress';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+const UNJUDGED: Verdict[] = [Verdict.QUEUED, Verdict.PENDING];
 
-/** Trim trailing whitespace/newlines for deterministic comparison */
-const normalizeOutput = (s: string | null | undefined): string => {
-    if (!s) return '';
-    return s
-        .replace(/\r\n/g, '\n')
-        .split('\n')
-        .map(line => line.trimEnd())
-        .join('\n')
-        .trimEnd();
-};
-
-/** Map our language enum → Judge0 language name */
-function verdictFromStatusId(
-    statusId: number,
-    result: Judge0Result,
-    testCaseIndex: number
-): { verdict: Verdict; errorMessage: string } {
-    if (statusId === JUDGE0_STATUS.WRONG_ANSWER) {
-        return { verdict: Verdict.WRONG_ANSWER, errorMessage: `Test case ${testCaseIndex + 1} failed` };
-    }
-    if (statusId === JUDGE0_STATUS.TIME_LIMIT) {
-        return { verdict: Verdict.TIME_LIMIT_EXCEEDED, errorMessage: `Test case ${testCaseIndex + 1}: Time limit exceeded` };
-    }
-    if (statusId === JUDGE0_STATUS.COMPILATION_ERROR) {
-        return {
-            verdict: Verdict.COMPILATION_ERROR,
-            errorMessage: result.compile_output || result.stderr || 'Compilation failed',
-        };
-    }
-    // Status 7–12 are various runtime error subtypes
-    if (statusId >= JUDGE0_STATUS.RUNTIME_ERROR_MIN && statusId <= JUDGE0_STATUS.RUNTIME_ERROR_MAX) {
-        const detail = (result.stderr || result.message || result.status.description).trim();
-        return { verdict: Verdict.RUNTIME_ERROR, errorMessage: detail };
-    }
-    // Catch-all for unexpected statuses
-    const detail = (result.stderr || result.message || result.status.description).trim();
-    return { verdict: Verdict.RUNTIME_ERROR, errorMessage: detail };
-}
-
-// ── Worker ────────────────────────────────────────────────────────────────────
-
-submissionQueue.process(async (job: any) => {
-    const { submissionId, code, language, sampleOnly } = job.data;
-
-    // ── Guard: verify submission still exists ─────────────────────────────────
-    const submission = await prisma.submission.findUnique({
-        where: { id: submissionId },
-        include: { problem: { select: { slug: true } } },
+const loadSubmission = (id: string) =>
+    prisma.submission.findUnique({
+        where: { id },
+        include: {
+            problem: {
+                select: {
+                    id: true,
+                    slug: true,
+                    rating: true,
+                    timeLimit: true,
+                    memoryLimit: true,
+                    sampleInput: true,
+                    sampleOutput: true,
+                },
+            },
+        },
     });
 
+type LoadedSubmission = NonNullable<Awaited<ReturnType<typeof loadSubmission>>>;
+
+const emitCompleted = (submissionId: string, payload: Record<string, any>) => {
+    const io = getSocketIO();
+    if (!io) return;
+    const event = { submissionId, ...payload };
+    io.to(`submission_${submissionId}`).emit('submission:completed', event);
+    io.to(`submission_${submissionId}`).emit('submission_complete', event); // legacy alias
+};
+
+/** Saves the verdict and its side effects once, however many times the job runs. */
+const saveVerdict = (submission: LoadedSubmission, data: Prisma.SubmissionUpdateManyMutationInput) =>
+    prisma.$transaction(async (tx) => {
+        await lockUser(tx, submission.userId);
+
+        const { count } = await tx.submission.updateMany({
+            where: { id: submission.id, verdict: { in: UNJUDGED } },
+            data,
+        });
+        if (count === 0 || submission.isSampleRun) return;
+
+        const accepted = data.verdict === Verdict.ACCEPTED;
+        if (accepted) await recordSolve(tx, submission, submission.problem.rating);
+
+        await tx.problem.update({
+            where: { id: submission.problemId },
+            data: {
+                submissionCount: { increment: 1 },
+                ...(accepted && { acceptedCount: { increment: 1 } }),
+            },
+        });
+    });
+
+const judge = async (submission: LoadedSubmission, jobData: any) => {
+    const { code, language, sampleOnly, customInput } = jobData;
+    const { problem } = submission;
+    const isCustom = typeof customInput === 'string';
+    const limits = { timeLimitMs: problem.timeLimit, memoryLimitMb: problem.memoryLimit };
+    const memoryLimitKb = resolveLimits(limits).memory_limit;
+
+    const testCases = isCustom
+        ? [{ input: customInput, isSample: false }]
+        : await problemLoader.getTestCases(problem, !!sampleOnly);
+    if (testCases.length === 0) {
+        throw new Error(`No test cases found for problem: ${problem.slug}`);
+    }
+
+    const results = await judge0Client.runBatch(code, language, testCases, limits);
+    console.log(`📤 [Worker] Got ${results.length} results from Judge0 for ${submission.id}`);
+
+    const broken = results.find((r) => r.status.id === JUDGE0_STATUS.INTERNAL_ERROR);
+    if (broken) throw new Error(`Judge0 internal error: ${broken.message || broken.status.description}`);
+
+    if (process.env.JUDGE_DEBUG === 'true') {
+        results.forEach((r, i) =>
+            console.log(`[Judge0 Debug] Case ${i + 1}: status=${r.status.id} time=${r.time}s memory=${r.memory}KB`)
+        );
+    }
+
+    const { verdict, errorMessage, testResults } = isCustom
+        ? evaluateCustomRun(results[0], customInput, memoryLimitKb)
+        : evaluateResults(results, testCases as any, memoryLimitKb);
+
+    const passed = testResults.filter((r) => r.passed).length;
+
+    await saveVerdict(submission, {
+        verdict,
+        // The slowest test, because that is what the time limit applies to
+        executionTime: Math.round(Math.max(...testResults.map((r) => r.executionTime))),
+        memoryUsed: Math.round(Math.max(...testResults.map((r) => r.memoryUsed))),
+        testCasesPassed: passed,
+        totalTestCases: testResults.length,
+        score: Math.round((passed / testResults.length) * 100),
+        stdout: results[0].stdout ?? null,
+        stderr: results[0].stderr ?? null,
+        compileOutput: results[0].compile_output ?? null,
+        errorMessage: errorMessage || null,
+        testResults: testResults as any,
+    });
+
+    console.log(`🏁 [Worker] ${submission.id} done — ${verdict} (${passed}/${testResults.length})`);
+};
+
+submissionQueue.process(config.judge.workers, async (job: any) => {
+    const { submissionId } = job.data;
+
+    let submission = await loadSubmission(submissionId);
     if (!submission) {
         console.warn(`⚠️  [Worker] Submission ${submissionId} not found — skipping stale job`);
         return;
     }
 
-    const { slug } = submission.problem;
-    console.log(`🔄 [Worker] Processing ${submissionId} | problem: ${slug} | lang: ${language} | sample: ${!!sampleOnly}`);
-
-    // ── Load test cases ───────────────────────────────────────────────────────
-    const testCasesToRun = sampleOnly
-        ? problemLoader.getSampleTestCases(slug)
-        : problemLoader.getHiddenTestCases(slug);
-
-    if (testCasesToRun.length === 0) {
-        const errMsg = `No test cases found for problem: ${slug}`;
-        console.error(`❌ [Worker] ${errMsg}`);
-        await prisma.submission.update({
-            where: { id: submissionId },
-            data: { verdict: Verdict.RUNTIME_ERROR, errorMessage: errMsg },
-        });
-        return;
+    // A retry can arrive after the verdict was saved; only the steps below are left then
+    if (UNJUDGED.includes(submission.verdict)) {
+        console.log(`🔄 [Worker] Processing ${submissionId} | problem: ${submission.problem.slug} | sample: ${submission.isSampleRun}`);
+        await judge(submission, job.data);
+        submission = await loadSubmission(submissionId);
+        if (!submission) return;
     }
 
-    const io = getSocketIO();
-
-    // ── Run all test cases through Judge0 (batch-first, wait fallback) ─────────
-    let executionResults: Judge0Result[];
-    try {
-        executionResults = await judge0Client.runBatch(code, language, testCasesToRun);
-        console.log(`📤 [Worker] Got ${executionResults.length} results from Judge0 for ${submissionId}`);
-    } catch (err: any) {
-        const errMsg = `Judge0 execution failed: ${err?.message}`;
-        console.error(`❌ [Worker] ${errMsg}`);
-        await prisma.submission.update({
-            where: { id: submissionId },
-            data: { verdict: Verdict.RUNTIME_ERROR, errorMessage: errMsg },
-        });
-        if (io) {
-            io.to(`submission_${submissionId}`).emit('submission:completed', {
-                submissionId, verdict: Verdict.RUNTIME_ERROR, error: errMsg,
-            });
-        }
-        return;
-    }
-
-    // ── Evaluate results ──────────────────────────────────────────────────────
-    let passedTests = 0;
-    let totalTime = 0;
-    let maxMemory = 0;
-    let finalVerdict: Verdict = Verdict.ACCEPTED;
-    let finalErrorMsg = '';
-    const testResults: any[] = [];
-
-    const isDebug = process.env.JUDGE_DEBUG === 'true';
-
-    for (let i = 0; i < executionResults.length; i++) {
-        const result = executionResults[i];
-        const testCase = testCasesToRun[i];
-        const statusId = result.status.id;
-
-        const normalizedGot = normalizeOutput(result.stdout);
-        const normalizedExpected = normalizeOutput(testCase.expectedOutput);
-        const isPassed = statusId === JUDGE0_STATUS.ACCEPTED && normalizedGot === normalizedExpected;
-
-        const execTime = parseFloat(result.time ?? '0') * 1000 || 0; // ms
-        const memUsed = result.memory ?? 0; // KB
-
-        totalTime += execTime;
-        maxMemory = Math.max(maxMemory, memUsed);
-
-        if (isDebug) {
-            console.log(`[Judge0 Debug] Case ${i + 1}: status=${statusId} passed=${isPassed} time=${execTime}ms`);
-            if (!isPassed && result.stderr) console.log(`  stderr: ${result.stderr.slice(0, 200)}`);
-            if (!isPassed && result.compile_output) console.log(`  compile: ${result.compile_output.slice(0, 200)}`);
-        }
-
-        const testCaseError = result.stderr || result.message || '';
-
-        const testResult: any = {
-            testCaseNumber: i + 1,
-            input: testCase.input,
-            expectedOutput: testCase.expectedOutput,
-            actualOutput: result.stdout?.trim() ?? '',
-            passed: isPassed,
-            executionTime: execTime,
-            memoryUsed: memUsed,
-            error: testCaseError || undefined,
-        };
-
-        if (isPassed) {
-            passedTests++;
-        } else if (finalVerdict === Verdict.ACCEPTED) {
-            // Lock in the first failing verdict
-            const { verdict, errorMessage } = verdictFromStatusId(statusId, result, i);
-            finalVerdict = verdict;
-            finalErrorMsg = errorMessage;
-        }
-
-        testResults.push(testResult);
-    }
-
-    const score = Math.round((passedTests / testCasesToRun.length) * 100);
-
-    // ── Persist to DB ─────────────────────────────────────────────────────────
-    await prisma.submission.update({
-        where: { id: submissionId },
-        data: {
-            verdict: finalVerdict,
-            executionTime: Math.round(totalTime / Math.max(passedTests, 1)),
-            memoryUsed: maxMemory,
-            testCasesPassed: passedTests,
-            score,
-            stdout: executionResults[0]?.stdout ?? null,
-            stderr: executionResults[0]?.stderr ?? null,
-            compileOutput: executionResults[0]?.compile_output ?? null,
-            errorMessage: finalErrorMsg || null,
-            testResults: testResults as any,
-        },
+    emitCompleted(submissionId, {
+        verdict: submission.verdict,
+        executionTime: submission.executionTime,
+        memoryUsed: submission.memoryUsed,
+        score: submission.score,
+        passedTests: submission.testCasesPassed,
+        totalTestCases: submission.totalTestCases,
     });
 
-    console.log(`🏁 [Worker] ${submissionId} done — ${finalVerdict} (${passedTests}/${testCasesToRun.length})`);
-
-    // ── Emit WebSocket event ──────────────────────────────────────────────────
-    const payload = {
-        submissionId,
-        verdict: finalVerdict,
-        executionTime: totalTime,
-        memoryUsed: maxMemory,
-        score,
-        passedTests,
-        totalTestCases: testCasesToRun.length,
-    };
-
-    if (io) {
-        io.to(`submission_${submissionId}`).emit('submission:completed', payload);
-        io.to(`submission_${submissionId}`).emit('submission_complete', payload); // legacy alias
-        console.log(`📡 [Worker] Emitted submission:completed for ${submissionId}`);
-    } else {
-        console.warn('⚠️  [Worker] Socket.IO not initialized — skipping WebSocket emit');
+    if (submission.contestId && !submission.isSampleRun) {
+        await updateParticipantScore(submission.contestId, submission.userId);
     }
 });
+
+submissionQueue.on('failed', async (job: any) => {
+    if (!job?.finishedOn) return; // Bull will retry
+
+    const { submissionId } = job.data;
+    try {
+        const { count } = await prisma.submission.updateMany({
+            where: { id: submissionId, verdict: { in: UNJUDGED } },
+            data: { verdict: Verdict.RUNTIME_ERROR, errorMessage: JUDGE_FAILURE_MESSAGE },
+        });
+        if (count > 0) {
+            emitCompleted(submissionId, {
+                verdict: Verdict.RUNTIME_ERROR,
+                judgeError: true,
+                error: JUDGE_FAILURE_MESSAGE,
+            });
+        }
+    } catch (error) {
+        console.error(`❌ [Worker] Could not record failure of ${submissionId}:`, error);
+    }
+});
+
+if (require.main === module) {
+    problemLoader.initialize();
+    initSocketEmitter();
+
+    process.on('SIGTERM', async () => {
+        console.log('SIGTERM received, finishing active submissions');
+        await submissionQueue.close();
+        await prisma.$disconnect();
+        process.exit(0);
+    });
+}
 
 console.log('🚀 [Worker] Submission Worker Started');

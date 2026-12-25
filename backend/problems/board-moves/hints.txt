@@ -1,0 +1,2 @@
+Which cell is closest to all the others?
+Look at the square ring at distance d from the centre. How many cells does it have, and how many moves does each figure need?

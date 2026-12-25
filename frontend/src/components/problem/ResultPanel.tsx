@@ -5,7 +5,7 @@
 //   Testcase   → custom stdin textarea + Run button
 //   Test Result → shows TestResults component when a result is available
 
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, ChevronDown, Terminal } from 'lucide-react';
 import TestResults from '@/components/TestResults';
@@ -76,14 +76,14 @@ export const ResultPanel: React.FC<Props> = ({
                                 />
                             </div>
                             <div className="flex items-center justify-between">
-                                <p className="text-xs text-gray-600">Click <span className="text-gray-400">Run</span> in the editor toolbar to test against this input</p>
+                                <p className="text-xs text-gray-500">Runs your code with this input. The toolbar's Run button uses the sample tests.</p>
                                 <button
                                     onClick={() => onRun(customInput)}
-                                    disabled={isJudging || !customInput.trim()}
+                                    disabled={isJudging}
                                     className="flex items-center gap-2 px-4 py-1.5 bg-[#2B303B] hover:bg-[#383E4B] disabled:opacity-40 text-white text-sm rounded-lg transition-all border border-[#383E4B]"
                                 >
                                     <Play size={13} className={isRunning ? 'animate-spin' : ''} />
-                                    {isRunning ? 'Running...' : 'Run'}
+                                    {isRunning ? 'Running...' : 'Run with this input'}
                                 </button>
                             </div>
                         </motion.div>
@@ -108,10 +108,12 @@ export const ResultPanel: React.FC<Props> = ({
                                     verdict={result.verdict}
                                     testCasesPassed={result.testCasesPassed ?? 0}
                                     totalTestCases={result.totalTestCases ?? totalTestCases}
-                                    testResults={result.testResults as any}
+                                    testResults={result.testResults}
                                     executionTime={result.executionTime}
                                     memoryUsed={result.memoryUsed}
                                     errorMessage={result.errorMessage}
+                                    judgeError={result.judgeError}
+                                    isSampleRun={result.isSampleRun}
                                 />
                             ) : (
                                 <div className="flex flex-col items-center justify-center py-10 gap-2">

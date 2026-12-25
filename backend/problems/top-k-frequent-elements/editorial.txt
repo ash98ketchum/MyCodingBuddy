@@ -1,0 +1,15 @@
+Count the numbers. Then put each number in the bucket for its count. Go through the buckets from the highest count down and collect numbers until you have k. This gives them from most to least frequent without sorting.
+
+**Complexity:** Time O(n), memory O(n).
+
+```python
+import json
+from collections import Counter
+nums = json.loads(input())
+k = int(input())
+buckets = [[] for _ in range(len(nums) + 1)]
+for x, times in Counter(nums).items():
+    buckets[times].append(x)
+result = [x for bucket in reversed(buckets) for x in bucket]
+print(json.dumps(result[:k]))
+```

@@ -1,0 +1,13 @@
+The best subarray ending at x is either x alone or x added to the best one ending just before it. Keep this value while you go through the array and remember the largest one. This is Kadane's algorithm.
+
+**Complexity:** Time O(n), extra memory O(1).
+
+```python
+import json
+nums = json.loads(input())
+current = best = nums[0]
+for x in nums[1:]:
+    current = max(x, current + x)
+    best = max(best, current)
+print(best)
+```

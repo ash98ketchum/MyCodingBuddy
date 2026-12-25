@@ -1,0 +1,8 @@
+There are M * N squares and each domino takes 2, so M * N / 2 rounded down is an upper limit. You can always reach it: fill the rows, and if both sides are odd exactly one square stays empty.
+
+**Complexity:** Time O(1).
+
+```python
+m, n = map(int, input().split())
+print(m * n // 2)
+```

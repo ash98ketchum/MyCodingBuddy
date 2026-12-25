@@ -1,0 +1,2 @@
+Read nums[i] as an arrow from i to nums[i]. What does the repeated number mean in this picture?
+Two arrows lead to the repeated number, so a path that starts at 0 runs into a loop there.

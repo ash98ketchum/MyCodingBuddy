@@ -1,0 +1,16 @@
+Look at the middle element. If its right neighbour is larger, going right leads uphill, so there is a peak on the right. Otherwise there is one at the middle or on its left. Each step halves the range until one position is left.
+
+**Complexity:** Time O(log n) after reading the input.
+
+```python
+import json
+nums = json.loads(input())
+low, high = 0, len(nums) - 1
+while low < high:
+    mid = (low + high) // 2
+    if nums[mid] < nums[mid + 1]:
+        low = mid + 1
+    else:
+        high = mid
+print(low)
+```

@@ -1,0 +1,18 @@
+This is the sieve of Eratosthenes. Start with all numbers from 2 marked as prime. For each p that is still marked, cross out its multiples from p * p on, because smaller multiples have a smaller prime factor. You can stop once p * p reaches n. The marks that remain are the primes.
+
+**Complexity:** Time O(n log log n), memory O(n).
+
+```python
+n = int(input())
+if n < 3:
+    print(0)
+else:
+    prime = bytearray([1]) * n
+    prime[0] = prime[1] = 0
+    p = 2
+    while p * p < n:
+        if prime[p]:
+            prime[p * p::p] = bytes(len(range(p * p, n, p)))
+        p += 1
+    print(sum(prime))
+```

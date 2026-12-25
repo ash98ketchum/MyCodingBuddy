@@ -8,7 +8,7 @@ import { CollegeStudentSegmentation } from '../../../components/admin/college/Co
 import { CollegeProblemAnalytics } from '../../../components/admin/college/CollegeProblemAnalytics';
 import { CollegeLeaderboardTable } from '../../../components/admin/college/CollegeLeaderboardTable';
 import { CollegeInvitationsList } from '../../../components/admin/college/CollegeInvitationsList';
-import { Download, RefreshCw, AlertCircle } from 'lucide-react';
+import { RefreshCw, AlertCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const CollegeDashboardPage: React.FC = () => {
@@ -20,11 +20,6 @@ const CollegeDashboardPage: React.FC = () => {
             fetchAll(collegeId);
         }
     }, [collegeId, fetchAll]);
-
-    const handleExport = () => {
-        // Future implement Excel export
-        alert('Exporting to Excel (Coming Soon)');
-    };
 
     if (error) {
         return (
@@ -52,8 +47,8 @@ const CollegeDashboardPage: React.FC = () => {
             {/* Header */}
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-gray-900 tracking-tight">College Analytics Insights</h1>
-                    <p className="text-gray-500 mt-1">Deep performance tracking for ID: {collegeId}</p>
+                    <h1 className="text-3xl font-bold text-gray-900 tracking-tight">College Analytics</h1>
+                    <p className="text-gray-500 mt-1">{collegeId}</p>
                 </div>
                 <div className="flex gap-4">
                     <button
@@ -63,13 +58,6 @@ const CollegeDashboardPage: React.FC = () => {
                     >
                         <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-accent' : ''}`} />
                         Refresh Data
-                    </button>
-                    <button
-                        onClick={handleExport}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-colors font-medium shadow-sm shadow-gray-900/20"
-                    >
-                        <Download className="w-4 h-4" />
-                        Export Report
                     </button>
                 </div>
             </div>

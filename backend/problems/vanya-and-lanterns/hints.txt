@@ -1,0 +1,2 @@
+Sort the lanterns. Which points are the hardest to light?
+Two neighbouring lanterns share the gap between them. At the ends of the street there is only one lantern.

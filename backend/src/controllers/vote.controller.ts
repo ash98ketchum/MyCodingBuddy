@@ -1,173 +1,76 @@
 // backend/src/controllers/vote.controller.ts
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AuthRequest } from '@/middleware/auth';
 import prisma from '@/config/database';
 import { AppError } from '@/middleware/error';
 
-// Vote on discussion or comment
-export const vote = async (req: AuthRequest, res: Response) => {
-    const { type, discussionId, commentId } = req.body;
-    const userId = req.user!.userId;
+interface VoteTarget {
+    discussionId?: string;
+    commentId?: string;
+}
 
-    if (!['UP', 'DOWN'].includes(type)) {
-        throw new AppError('Vote type must be UP or DOWN', 400);
+// Locks the discussion or comment row so that simultaneous requests run one after another.
+// Returns its author.
+export const lockTarget = async (tx: Prisma.TransactionClient, { discussionId, commentId }: VoteTarget) => {
+    const rows = discussionId
+        ? await tx.$queryRaw<{ userId: string }[]>`SELECT "userId" FROM "Discussion" WHERE "id" = ${discussionId} FOR UPDATE`
+        : await tx.$queryRaw<{ userId: string }[]>`SELECT "userId" FROM "Comment" WHERE "id" = ${commentId} FOR UPDATE`;
+
+    if (rows.length === 0) {
+        throw new AppError(discussionId ? 'Discussion not found' : 'Comment not found', 404);
     }
+    return rows[0].userId;
+};
 
-    if (!discussionId && !commentId) {
-        throw new AppError('Either discussionId or commentId is required', 400);
-    }
+// Replaces the user's vote (0 removes it) and recounts the totals.
+// Raw SQL leaves "updatedAt" alone, so voting doesn't mark a comment as edited.
+const setVote = (userId: string, { discussionId, commentId }: VoteTarget, value: 1 | -1 | 0) =>
+    prisma.$transaction(async (tx) => {
+        const target = discussionId ? { discussionId } : { commentId };
+        const authorId = await lockTarget(tx, target);
+        if (value !== 0 && authorId === userId) {
+            throw new AppError("You can't vote on your own post", 400);
+        }
 
-    const voteValue = type === 'UP' ? 1 : -1;
+        await tx.vote.deleteMany({ where: { userId, ...target } });
+        if (value !== 0) {
+            await tx.vote.create({ data: { userId, value, ...target } });
+        }
 
-    // Check existing vote
-    const existingVote: any = await (prisma as any).vote.findFirst({
-        where: {
-            userId,
-            ...(discussionId && { discussionId }),
-            ...(commentId && { commentId }),
-        },
+        const [upvotes, downvotes] = await Promise.all([
+            tx.vote.count({ where: { ...target, value: 1 } }),
+            tx.vote.count({ where: { ...target, value: -1 } }),
+        ]);
+        if (discussionId) {
+            await tx.$executeRaw`UPDATE "Discussion" SET "upvotes" = ${upvotes}, "downvotes" = ${downvotes} WHERE "id" = ${discussionId}`;
+        } else {
+            await tx.$executeRaw`UPDATE "Comment" SET "upvotes" = ${upvotes}, "downvotes" = ${downvotes} WHERE "id" = ${commentId}`;
+        }
+
+        return { upvotes, downvotes };
     });
 
-    if (existingVote) {
-        if (existingVote.value === voteValue || existingVote.type === type) {
-            // Same vote - remove it
-            await (prisma as any).vote.delete({
-                where: { id: existingVote.id },
-            });
+// Vote on discussion or comment. Sending the same vote twice has no further effect.
+export const vote = async (req: AuthRequest, res: Response) => {
+    const { type, discussionId, commentId } = req.body;
+    const counts = await setVote(req.user!.userId, { discussionId, commentId }, type === 'UP' ? 1 : -1);
 
-            // Decrement count
-            if (discussionId) {
-                await prisma.discussion.update({
-                    where: { id: discussionId },
-                    data: {
-                        [type === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-                    },
-                });
-            } else if (commentId) {
-                await prisma.comment.update({
-                    where: { id: commentId },
-                    data: {
-                        [type === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-                    },
-                });
-            }
-
-            res.json({
-                success: true,
-                message: 'Vote removed',
-                action: 'removed',
-            });
-        } else {
-            // Different vote - change it
-            await (prisma as any).vote.update({
-                where: { id: existingVote.id },
-                data: { value: voteValue, type: type }, // Using `any` helps bypass missing strict typings
-            });
-
-            // Update counts (decrement old, increment new)
-            const oldType = existingVote.value === 1 || existingVote.type === 'UP' ? 'UP' : 'DOWN';
-            if (discussionId) {
-                await prisma.discussion.update({
-                    where: { id: discussionId },
-                    data: {
-                        [oldType === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-                        [type === 'UP' ? 'upvotes' : 'downvotes']: { increment: 1 },
-                    },
-                });
-            } else if (commentId) {
-                await prisma.comment.update({
-                    where: { id: commentId },
-                    data: {
-                        [oldType === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-                        [type === 'UP' ? 'upvotes' : 'downvotes']: { increment: 1 },
-                    },
-                });
-            }
-
-            res.json({
-                success: true,
-                message: 'Vote updated',
-                action: 'updated',
-            });
-        }
-    } else {
-        // New vote
-        await (prisma as any).vote.create({
-            data: {
-                value: voteValue,
-                type: type, // Adding fallback string `type` so older DBs or dynamic JSON fields don't skip logic
-                userId,
-                discussionId: discussionId || null,
-                commentId: commentId || null,
-            },
-        });
-
-        // Increment count
-        if (discussionId) {
-            await prisma.discussion.update({
-                where: { id: discussionId },
-                data: {
-                    [type === 'UP' ? 'upvotes' : 'downvotes']: { increment: 1 },
-                },
-            });
-        } else if (commentId) {
-            await prisma.comment.update({
-                where: { id: commentId },
-                data: {
-                    [type === 'UP' ? 'upvotes' : 'downvotes']: { increment: 1 },
-                },
-            });
-        }
-
-        res.status(201).json({
-            success: true,
-            message: 'Vote recorded',
-            action: 'added',
-        });
-    }
+    res.json({
+        success: true,
+        message: 'Vote recorded',
+        data: { ...counts, userVote: type },
+    });
 };
 
 // Remove vote
 export const removeVote = async (req: AuthRequest, res: Response) => {
     const { discussionId, commentId } = req.body;
-    const userId = req.user!.userId;
-
-    const vote: any = await (prisma as any).vote.findFirst({
-        where: {
-            userId,
-            ...(discussionId && { discussionId }),
-            ...(commentId && { commentId }),
-        },
-    });
-
-    if (!vote) {
-        throw new AppError('Vote not found', 404);
-    }
-
-    await (prisma as any).vote.delete({
-        where: { id: vote.id },
-    });
-
-    // Decrement count
-    const voteType = vote.value === 1 || vote.type === 'UP' ? 'UP' : 'DOWN';
-    if (discussionId) {
-        await prisma.discussion.update({
-            where: { id: discussionId },
-            data: {
-                [voteType === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-            },
-        });
-    } else if (commentId) {
-        await prisma.comment.update({
-            where: { id: commentId },
-            data: {
-                [voteType === 'UP' ? 'upvotes' : 'downvotes']: { decrement: 1 },
-            },
-        });
-    }
+    const counts = await setVote(req.user!.userId, { discussionId, commentId }, 0);
 
     res.json({
         success: true,
         message: 'Vote removed',
+        data: { ...counts, userVote: null },
     });
 };

@@ -1,0 +1,14 @@
+Read from left to right. Whenever you meet a non-zero number, swap it to the write position and move that position on. The non-zero numbers keep their order and the zeros drift to the end.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+write = 0
+for read in range(len(nums)):
+    if nums[read] != 0:
+        nums[write], nums[read] = nums[read], nums[write]
+        write += 1
+print(json.dumps(nums, separators=(',', ':')))
+```

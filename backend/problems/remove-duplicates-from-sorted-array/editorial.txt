@@ -1,0 +1,14 @@
+Equal numbers stand next to each other, so a number is new exactly when it differs from the last one kept. Write new numbers to the front and count them.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+k = 1
+for x in nums[1:]:
+    if x != nums[k - 1]:
+        nums[k] = x
+        k += 1
+print(k)
+```

@@ -1,0 +1,2 @@
+Which operation makes two equal numbers cancel each other out?
+x XOR x = 0, and x XOR 0 = x.

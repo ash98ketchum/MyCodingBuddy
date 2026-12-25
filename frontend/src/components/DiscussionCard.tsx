@@ -1,6 +1,8 @@
 // frontend/src/components/DiscussionCard.tsx
 import { Link } from 'react-router-dom';
 import { Discussion } from '@/types';
+import { toPlainText } from '@/services/plainText';
+import { parseTags } from '@/services/tags';
 import { Badge } from './ui';
 import { MessageCircle, TrendingUp, Eye, Pin, Lock } from 'lucide-react';
 
@@ -9,6 +11,7 @@ interface DiscussionCardProps {
 }
 
 const DiscussionCard = ({ discussion }: DiscussionCardProps) => {
+    const tags = parseTags(discussion.tags);
     const commentCount = discussion._count?.comments || 0;
     const hasAcceptedAnswer = discussion.comments?.some((c) => c.isAccepted) || false;
 
@@ -59,7 +62,7 @@ const DiscussionCard = ({ discussion }: DiscussionCardProps) => {
 
                         {/* Description preview */}
                         <p className="text-sm text-text-secondary mb-3 line-clamp-2">
-                            {discussion.content}
+                            {toPlainText(discussion.content)}
                         </p>
 
                         {/* Meta information */}
@@ -84,13 +87,13 @@ const DiscussionCard = ({ discussion }: DiscussionCardProps) => {
                             <span className="text-text-tertiary">{formatTime(discussion.createdAt)}</span>
 
                             {/* Tags */}
-                            {discussion.tags && (
+                            {tags.length > 0 && (
                                 <>
                                     <span className="text-gray-300">•</span>
                                     <div className="flex gap-2 flex-wrap">
-                                        {discussion.tags.split(',').filter(Boolean).map((tag) => (
-                                            <Badge key={tag.trim()} variant="tag">
-                                                {tag.trim()}
+                                        {tags.map((tag) => (
+                                            <Badge key={tag} variant="tag">
+                                                {tag}
                                             </Badge>
                                         ))}
                                     </div>

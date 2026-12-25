@@ -1,43 +1,24 @@
-
 import { EmailService } from '../src/services/email.service';
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
 
 async function main() {
-    const email = 'froslider@gmail.com';
-    const problemSlug = 'two-sum';
-
-    console.log(`🔍 Finding problem: ${problemSlug}...`);
-    const problem = await prisma.problem.findUnique({
-        where: { slug: problemSlug },
-    });
-
-    if (!problem) {
-        console.error(`❌ Problem '${problemSlug}' not found!`);
-        return;
+    const [email] = process.argv.slice(2);
+    if (!email) {
+        throw new Error('Usage: npx tsx scripts/test-email-manual.ts <recipient-email>');
     }
 
-    console.log(`✅ Found problem: ${problem.title}`);
-
-    const subject = `Test Email: Problem Assignment - ${problem.title}`;
-    const html = `
-    <h1>Problem Assignment</h1>
-    <p>Hi there,</p>
-    <p>Here is your problem assignment:</p>
-    <h2>${problem.title}</h2>
-    <p><strong>Difficulty:</strong> ${problem.difficulty}</p>
-    <p>${problem.description}</p>
-    <p><a href="http://localhost:3000/problem/${problem.slug}">Solve Now</a></p>
-  `;
-
-    console.log(`📧 Sending email to ${email}...`);
-    await EmailService.sendEmail(email, subject, html);
-    console.log('✅ Email send function executed successfully.');
+    console.log(`📧 Sending test email to ${email}...`);
+    const sent = await EmailService.sendEmail(
+        email,
+        'MyCodingBuddy test email',
+        '<p>SMTP is configured correctly.</p>'
+    );
+    if (!sent) {
+        throw new Error('Failed to send email. Check your SMTP configuration.');
+    }
+    console.log('✅ Email sent successfully!');
 }
 
-main()
-    .catch((e) => console.error(e))
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+main().catch((error) => {
+    console.error(`❌ ${error.message}`);
+    process.exitCode = 1;
+});

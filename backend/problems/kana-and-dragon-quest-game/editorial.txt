@@ -1,0 +1,12 @@
+Halving takes away the most while the number is large, so use Void Absorption first, as long as x > 20 and you have spells left. Lightning Strikes must then finish the rest: the dragon falls if x <= 10 * m.
+
+**Complexity:** Time O(n) per test case.
+
+```python
+for _ in range(int(input())):
+    x, n, m = map(int, input().split())
+    while x > 20 and n > 0:
+        x = x // 2 + 10
+        n -= 1
+    print('YES' if x <= 10 * m else 'NO')
+```

@@ -2,13 +2,15 @@
 import { useEffect, useState } from 'react';
 import { LeaderboardEntry } from '@/types';
 import api from '@/services/api';
-import { Trophy, Medal, Award, TrendingUp } from 'lucide-react';
+import { Trophy, Medal, Award } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Skeleton } from '../components/ui';
+import { UserLink } from '../components/UserLink';
 
 const LeaderboardPage = () => {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadLeaderboard();
@@ -18,13 +20,17 @@ const LeaderboardPage = () => {
     try {
       const response = await api.getLeaderboard();
       setLeaderboard(response.data);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const top3 = leaderboard.slice(0, 3);
-  const rest = leaderboard.slice(3);
+  // The podium needs three people with a rating
+  const hasPodium = leaderboard.length >= 3 && leaderboard[2].rank !== null;
+  const top3 = hasPodium ? leaderboard.slice(0, 3) : [];
+  const rest = leaderboard.slice(top3.length);
 
   if (loading) {
     return (
@@ -80,6 +86,7 @@ const LeaderboardPage = () => {
           <p className="text-text-secondary text-lg">
             Top performers in competitive programming
           </p>
+          <p className="text-text-tertiary text-sm mt-2">Ranked by rating. People with the same rating share a rank.</p>
         </motion.div>
 
         {/* Top 3 Podium */}
@@ -103,12 +110,12 @@ const LeaderboardPage = () => {
                     <div className={`w-20 h-20 mx-auto rounded-full bg-gradient-to-br ${getMedalColor(2)} flex items-center justify-center text-white font-bold text-2xl shadow-lg mb-3`}>
                       {top3[1].username.charAt(0).toUpperCase()}
                     </div>
-                    <h3 className="font-semibold text-lg truncate">{top3[1].username}</h3>
-                    <p className="text-sm text-text-secondary">{top3[1].rating} rating</p>
+                    <h3 className="font-semibold text-lg truncate"><UserLink username={top3[1].username} /></h3>
+                    <p className="text-sm text-text-secondary">{top3[1].rating ?? 'No'} rating</p>
                   </div>
                   <div className={`${getPodiumHeight(2)} bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 rounded-t-2xl flex flex-col items-center justify-center shadow-xl relative`}>
                     <Medal className="text-gray-400 mb-2" size={32} />
-                    <div className="text-3xl font-bold text-gray-500">#2</div>
+                    <div className="text-3xl font-bold text-gray-500">#{top3[1].rank}</div>
                     <div className="text-sm text-gray-500 mt-1">{top3[1].problemsSolved} solved</div>
                   </div>
                 </motion.div>
@@ -129,12 +136,12 @@ const LeaderboardPage = () => {
                       </div>
                       <Trophy className="absolute -top-2 -right-2 text-yellow-500" size={24} />
                     </div>
-                    <h3 className="font-bold text-xl truncate">{top3[0].username}</h3>
-                    <p className="text-sm text-text-secondary font-medium">{top3[0].rating} rating</p>
+                    <h3 className="font-bold text-xl truncate"><UserLink username={top3[0].username} /></h3>
+                    <p className="text-sm text-text-secondary font-medium">{top3[0].rating ?? 'No'} rating</p>
                   </div>
                   <div className={`${getPodiumHeight(1)} bg-gradient-to-br from-yellow-100 to-yellow-200 dark:from-yellow-800 dark:to-yellow-900 rounded-t-2xl flex flex-col items-center justify-center shadow-2xl relative`}>
                     <Trophy className="text-yellow-500 mb-2" size={40} />
-                    <div className="text-4xl font-bold text-yellow-600">#1</div>
+                    <div className="text-4xl font-bold text-yellow-600">#{top3[0].rank}</div>
                     <div className="text-sm text-yellow-600 mt-1 font-medium">{top3[0].problemsSolved} solved</div>
                   </div>
                 </motion.div>
@@ -152,12 +159,12 @@ const LeaderboardPage = () => {
                     <div className={`w-20 h-20 mx-auto rounded-full bg-gradient-to-br ${getMedalColor(3)} flex items-center justify-center text-white font-bold text-2xl shadow-lg mb-3`}>
                       {top3[2].username.charAt(0).toUpperCase()}
                     </div>
-                    <h3 className="font-semibold text-lg truncate">{top3[2].username}</h3>
-                    <p className="text-sm text-text-secondary">{top3[2].rating} rating</p>
+                    <h3 className="font-semibold text-lg truncate"><UserLink username={top3[2].username} /></h3>
+                    <p className="text-sm text-text-secondary">{top3[2].rating ?? 'No'} rating</p>
                   </div>
                   <div className={`${getPodiumHeight(3)} bg-gradient-to-br from-orange-100 to-orange-200 dark:from-orange-800 dark:to-orange-900 rounded-t-2xl flex flex-col items-center justify-center shadow-xl relative`}>
                     <Award className="text-orange-500 mb-2" size={32} />
-                    <div className="text-3xl font-bold text-orange-500">#3</div>
+                    <div className="text-3xl font-bold text-orange-500">#{top3[2].rank}</div>
                     <div className="text-sm text-orange-500 mt-1">{top3[2].problemsSolved} solved</div>
                   </div>
                 </motion.div>
@@ -192,9 +199,6 @@ const LeaderboardPage = () => {
                       <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                         Problems Solved
                       </th>
-                      <th className="px-6 py-4 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                        Trend
-                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-dark-800">
@@ -207,7 +211,7 @@ const LeaderboardPage = () => {
                         transition={{ delay: 0.7 + index * 0.05 }}
                       >
                         <td className="px-6 py-4">
-                          <span className="font-bold text-lg text-accent">#{entry.rank}</span>
+                          <span className="font-bold text-lg text-accent">{entry.rank ? `#${entry.rank}` : '–'}</span>
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
@@ -216,24 +220,18 @@ const LeaderboardPage = () => {
                             </div>
                             <div>
                               <div className="font-semibold text-gray-900 dark:text-gray-100">
-                                {entry.username}
+                                <UserLink username={entry.username} />
                               </div>
-                              {entry.fullName && (
-                                <div className="text-sm text-text-secondary">{entry.fullName}</div>
-                              )}
                             </div>
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="font-bold text-accent text-lg">{entry.rating}</span>
+                          <span className="font-bold text-accent text-lg">{entry.rating ?? '—'}</span>
                         </td>
                         <td className="px-6 py-4">
                           <span className="font-medium text-gray-700 dark:text-gray-300">
                             {entry.problemsSolved}
                           </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <TrendingUp className="text-success" size={20} />
                         </td>
                       </motion.tr>
                     ))}
@@ -248,8 +246,10 @@ const LeaderboardPage = () => {
         {leaderboard.length === 0 && !loading && (
           <div className="text-center py-16">
             <Trophy className="mx-auto mb-4 text-gray-400" size={64} />
-            <h3 className="text-2xl font-bold mb-2">No Rankings Yet</h3>
-            <p className="text-text-secondary">Start solving problems to appear on the leaderboard!</p>
+            <h3 className="text-2xl font-bold mb-2">{failed ? 'Could not load the leaderboard' : 'No Rankings Yet'}</h3>
+            <p className="text-text-secondary">
+              {failed ? 'Please try again in a moment.' : 'Start solving problems to appear on the leaderboard!'}
+            </p>
           </div>
         )}
       </div>

@@ -1,9 +1,7 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { useAdminAuthStore } from '../store/adminAuthStore';
-
-// @ts-ignore: Vite env var
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import { API_URL } from './config';
 
 class AdminAuthApiService {
     public api: AxiosInstance;
@@ -27,13 +25,6 @@ class AdminAuthApiService {
                         if (parsed.state?.token) {
                             config.headers.Authorization = `Bearer ${parsed.state.token}`;
                         }
-                        // Automatically inject activeCollegeId if it exists
-                        if (parsed.state?.activeCollegeId) {
-                            config.params = { ...config.params, collegeId: parsed.state.activeCollegeId };
-                            if (config.data && typeof config.data === 'object' && !(config.data instanceof FormData)) {
-                                config.data.collegeId = parsed.state.activeCollegeId;
-                            }
-                        }
                     } catch (e) {
                         console.error("Failed to parse admin storage", e);
                     }
@@ -55,7 +46,7 @@ class AdminAuthApiService {
             (error: AxiosError<any>) => {
                 const message = error.response?.data?.message || 'Something went wrong';
 
-                if (error.response?.status === 401) {
+                if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
                     useAdminAuthStore.getState().logout();
                     window.location.href = '/admin/login';
                     toast.error('Admin session expired. Please login again.');
@@ -79,7 +70,17 @@ class AdminAuthApiService {
         return this.api.get('/auth/profile');
     }
 
-    // Add more admin-specific API calls here later if they need the isolated token
+    async getDashboardStats() {
+        return this.api.get('/admin/dashboard');
+    }
+
+    async getAllSubscriptions(): Promise<any> {
+        return this.api.get('/admin/subscriptions');
+    }
+
+    async updateSubscription(id: string, data: any): Promise<any> {
+        return this.api.put(`/admin/subscriptions/${id}`, data);
+    }
 }
 
 export const adminApi = new AdminAuthApiService();

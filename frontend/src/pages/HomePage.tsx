@@ -1,22 +1,19 @@
 // frontend/src/pages/HomePage.tsx
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Code2, Trophy, Users, TrendingUp, Zap, Target, Award, ArrowRight } from 'lucide-react';
+import { Code2, Trophy, TrendingUp, Zap, Target, MessageSquare, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CountUp from 'react-countup';
 import { Button } from '../components/ui';
 import { useAuthStore } from '@/store';
+import { SignedInHome } from '../components/SignedInHome';
 
 const HomePage = () => {
-  const { user } = useAuthStore();
-  const [statsData, setStatsData] = React.useState({
-    totalProblems: 0,
-    totalUsers: 0,
-    totalSubmissions: 0,
-    totalContests: 0
-  });
+  const signedIn = useAuthStore((state) => state.isAuthenticated && !state.isGuest);
+  const [statsData, setStatsData] = React.useState<Record<'totalProblems' | 'totalUsers' | 'totalSubmissions' | 'totalContests', number> | null>(null);
 
   React.useEffect(() => {
+    if (signedIn) return;
     // Guard against React 18 StrictMode double-invocation
     let cancelled = false;
 
@@ -37,53 +34,55 @@ const HomePage = () => {
     fetchStats();
 
     return () => { cancelled = true; };
-  }, []);
+  }, [signedIn]);
 
-  const stats = [
-    { value: statsData.totalProblems, suffix: '+', label: 'Problems' },
-    { value: statsData.totalUsers, suffix: '+', label: 'Active Users' },
-    { value: statsData.totalSubmissions, suffix: '+', label: 'Submissions' },
-    { value: statsData.totalContests, suffix: '+', label: 'Contests' },
+  const stats = statsData && [
+    { value: statsData.totalProblems, label: 'Problems' },
+    { value: statsData.totalUsers, label: 'Registered Users' },
+    { value: statsData.totalSubmissions, label: 'Submissions' },
+    { value: statsData.totalContests, label: 'Contests' },
   ];
 
   const features = [
     {
       icon: Code2,
       title: 'Monaco Code Editor',
-      description: 'VS Code-powered editor with syntax highlighting, autocomplete, and multiple themes.',
+      description: 'The editor that powers VS Code, with syntax highlighting and a choice of themes.',
       color: 'text-accent',
     },
     {
       icon: Zap,
-      title: 'Real-time Execution',
-      description: 'Run and test your code instantly with detailed feedback and execution metrics.',
+      title: 'Run Your Code',
+      description: 'Run against the sample tests or your own input, and see time and memory used.',
       color: 'text-secondary',
     },
     {
       icon: Trophy,
-      title: 'Weekly Contests',
-      description: 'Compete with developers worldwide and climb the leaderboard to win prizes.',
+      title: 'Contests',
+      description: 'Solve problems against the clock and see where you rank.',
       color: 'text-accent',
     },
     {
       icon: Target,
-      title: 'Smart Practice',
-      description: 'AI-curated problem recommendations based on your skill level and progress.',
+      title: 'Practice by Difficulty',
+      description: 'Search the problem set and filter it by easy, medium or hard.',
       color: 'text-secondary',
     },
     {
       icon: TrendingUp,
-      title: 'Progress Analytics',
-      description: 'Track your improvement with detailed statistics and performance insights.',
+      title: 'Track Your Progress',
+      description: 'Your profile shows your rating, streak and solved problems.',
       color: 'text-success',
     },
     {
-      icon: Award,
-      title: 'Achievements',
-      description: 'Earn badges and certificates as you solve problems and reach milestones.',
+      icon: MessageSquare,
+      title: 'Discussions',
+      description: 'Ask questions and compare approaches with other people.',
       color: 'text-accent',
     },
   ];
+
+  if (signedIn) return <div className="min-h-screen bg-background"><SignedInHome /></div>;
 
   return (
     <div className="min-h-screen bg-background">
@@ -120,7 +119,7 @@ const HomePage = () => {
             </h1>
 
             <p className="text-xl sm:text-2xl text-text-secondary mb-10 max-w-2xl mx-auto">
-              Practice 500+ problems, compete in contests, and level up your coding skills with our professional platform.
+              Practice coding problems, compete in contests, and get better at writing code that works.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
@@ -140,7 +139,7 @@ const HomePage = () => {
 
             {/* Stats */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-20">
-              {stats.map((stat, index) => (
+              {stats?.map((stat, index) => (
                 <motion.div
                   key={stat.label}
                   className="text-center"
@@ -149,7 +148,7 @@ const HomePage = () => {
                   transition={{ delay: 0.8 + index * 0.1 }}
                 >
                   <div className="text-4xl lg:text-5xl font-bold text-accent mb-2">
-                    <CountUp end={stat.value} duration={2.5} suffix={stat.suffix} />
+                    <CountUp end={stat.value} duration={2.5} />
                   </div>
                   <div className="text-sm text-text-secondary font-medium">{stat.label}</div>
                 </motion.div>
@@ -176,7 +175,7 @@ const HomePage = () => {
               Everything You Need to <span className="gradient-text">Excel</span>
             </motion.h2>
             <p className="text-xl text-text-secondary">
-              Professional tools and features designed for serious developers
+              What you can do here
             </p>
           </div>
 
@@ -215,9 +214,9 @@ const HomePage = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
             {[
-              { step: '01', title: 'Choose a Problem', description: 'Browse through 500+ curated problems across all difficulty levels' },
-              { step: '02', title: 'Write Your Solution', description: 'Code in your favorite language with our advanced Monaco editor' },
-              { step: '03', title: 'Submit & Learn', description: 'Get instant feedback and improve with detailed explanations' },
+              { step: '01', title: 'Choose a Problem', description: 'Browse the problem set and pick a difficulty' },
+              { step: '02', title: 'Write Your Solution', description: 'Use C, C++, Java, JavaScript or Python in the browser' },
+              { step: '03', title: 'Submit & Learn', description: 'See which tests passed, fix what failed and try again' },
             ].map((item, index) => (
               <motion.div
                 key={item.step}
@@ -251,7 +250,7 @@ const HomePage = () => {
               Ready to Level Up?
             </h2>
             <p className="text-xl mb-8 opacity-90">
-              Join thousands of developers improving their coding skills every day
+              Create an account to submit solutions and join contests
             </p>
             <Link to="/register">
               <Button size="lg" variant="outline" className="bg-white text-accent hover:bg-white/90 border-white">

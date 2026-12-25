@@ -1,140 +1,116 @@
 // backend/src/services/contest.scheduler.ts
 import cron from 'node-cron';
+import { Difficulty } from '@prisma/client';
 import prisma from '../config/database';
-import { getSocketIO } from '../socket';
-import { finalizeContest } from './contest.service';
+import { emitToContest, finalizeContest, isUniqueViolation } from './contest.service';
+import { sendContestReminders } from './contestReminder.service';
+import { problemLoader } from './problemLoader.service';
+import { publicProblem, releaseProblems } from './problemVisibility.service';
+
+const TIMEZONE = 'Asia/Kolkata';
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000; // India has no daylight saving
+const DAY_MS = 24 * 60 * 60 * 1000;
+const START_HOUR_IST = 20;
+const DURATION_MINUTES = 120;
+const END_BUFFER_MS = 5000; // lets submissions accepted in the last moment reach the database
+
+const MONDAY = 1;
+const FRIDAY = 5;
 
 // ─── Auto-create Monday & Friday contests ─────────────────────────────────────
+
+/** Midnight in India on the next given weekday, never today. */
+function nextIstMidnight(weekday: number, now: Date) {
+    const ist = new Date(now.getTime() + IST_OFFSET_MS);
+    const daysAhead = (weekday - ist.getUTCDay() + 7) % 7 || 7;
+    const midnight = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + daysAhead);
+    return new Date(midnight - IST_OFFSET_MS);
+}
 
 /**
  * Runs every Sunday at 11:00 PM IST.
  * Creates the next Monday (WEEKLY_START) and Friday (WEEKLY_END) contests
  * if they don't already exist for that week.
  */
-async function createWeeklyContests() {
+async function createWeeklyContests(now = new Date()) {
     console.log('🏆 [Contest Scheduler] Creating weekly contests...');
 
-    const now = new Date();
+    await createAutoContest(
+        'Start of the Week Challenge',
+        'WEEKLY_START',
+        nextIstMidnight(MONDAY, now),
+        'Kick off the week with competitive coding! Solve problems and climb the leaderboard.'
+    );
+    await createAutoContest(
+        'End of the Week Showdown',
+        'WEEKLY_END',
+        nextIstMidnight(FRIDAY, now),
+        'Close out the week with a final challenge! Compete against your peers and finish strong.'
+    );
+}
 
-    // Next Monday
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + ((1 - now.getDay() + 7) % 7 || 7)); // next Monday
-    monday.setHours(20, 0, 0, 0); // 8:00 PM IST
-
-    // Next Friday
-    const friday = new Date(now);
-    friday.setDate(now.getDate() + ((5 - now.getDay() + 7) % 7 || 7)); // next Friday
-    friday.setHours(20, 0, 0, 0); // 8:00 PM IST
-
-    // Check if Monday contest already exists this week
-    const mondayStart = new Date(monday);
-    mondayStart.setHours(0, 0, 0, 0);
-    const mondayEnd = new Date(monday);
-    mondayEnd.setHours(23, 59, 59, 999);
-
-    const existingMonday = await prisma.contest.findFirst({
+async function pickProblems(difficulty: Difficulty, count: number, points: number) {
+    const problems = await prisma.problem.findMany({
         where: {
-            contestType: 'WEEKLY_START',
-            startTime: { gte: mondayStart, lte: mondayEnd },
+            difficulty,
+            isPremium: false,
+            // Hidden problems are kept for the contests an admin picks them for
+            AND: [publicProblem(), { OR: [{ slug: { in: problemLoader.getAllSlugs() } }, { testCases: { some: {} } }] }],
         },
+        select: { id: true },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
     });
-
-    if (!existingMonday) {
-        await createAutoContest(
-            'Start of the Week Challenge',
-            'WEEKLY_START',
-            monday,
-            'Kick off the week with competitive coding! Solve problems, climb the leaderboard, and earn rating points.'
-        );
-    }
-
-    // Check if Friday contest already exists this week
-    const fridayStart = new Date(friday);
-    fridayStart.setHours(0, 0, 0, 0);
-    const fridayEnd = new Date(friday);
-    fridayEnd.setHours(23, 59, 59, 999);
-
-    const existingFriday = await prisma.contest.findFirst({
-        where: {
-            contestType: 'WEEKLY_END',
-            startTime: { gte: fridayStart, lte: fridayEnd },
-        },
-    });
-
-    if (!existingFriday) {
-        await createAutoContest(
-            'End of the Week Showdown',
-            'WEEKLY_END',
-            friday,
-            'Close out the week with a final challenge! Compete against your peers and finish strong.'
-        );
-    }
+    return problems
+        .map((p) => ({ problemId: p.id, points, sort: Math.random() }))
+        .sort((a, b) => a.sort - b.sort)
+        .slice(0, count);
 }
 
 async function createAutoContest(
     title: string,
     type: 'WEEKLY_START' | 'WEEKLY_END',
-    startTime: Date,
+    dayStart: Date,
     description: string
 ) {
-    const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000); // 2 hours duration
-    const dateStr = startTime.toISOString().slice(0, 10);
-    const slug = `${type.toLowerCase().replace('_', '-')}-${dateStr}`;
+    const existing = await prisma.contest.findFirst({
+        where: { contestType: type, startTime: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) } },
+    });
+    if (existing) return;
 
-    // Pick random problems: 2 Easy, 2 Medium, 1 Hard
-    const easyProblems = await prisma.problem.findMany({
-        where: { difficulty: 'EASY' },
-        select: { id: true },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-    });
-    const mediumProblems = await prisma.problem.findMany({
-        where: { difficulty: 'MEDIUM' },
-        select: { id: true },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-    });
-    const hardProblems = await prisma.problem.findMany({
-        where: { difficulty: 'HARD' },
-        select: { id: true },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-    });
-
-    // Shuffle and pick
-    const shuffle = <T>(arr: T[]): T[] => arr.sort(() => Math.random() - 0.5);
-    const selectedEasy = shuffle(easyProblems).slice(0, 2);
-    const selectedMedium = shuffle(mediumProblems).slice(0, 2);
-    const selectedHard = shuffle(hardProblems).slice(0, 1);
+    const startTime = new Date(dayStart.getTime() + START_HOUR_IST * 60 * 60 * 1000);
+    const endTime = new Date(startTime.getTime() + DURATION_MINUTES * 60 * 1000);
+    const dateStr = new Date(startTime.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
     const problems = [
-        ...selectedEasy.map((p, i) => ({ problemId: p.id, order: i + 1, points: 100 })),
-        ...selectedMedium.map((p, i) => ({ problemId: p.id, order: selectedEasy.length + i + 1, points: 200 })),
-        ...selectedHard.map((p, i) => ({ problemId: p.id, order: selectedEasy.length + selectedMedium.length + i + 1, points: 300 })),
-    ];
+        ...(await pickProblems('EASY', 2, 100)),
+        ...(await pickProblems('MEDIUM', 2, 200)),
+        ...(await pickProblems('HARD', 1, 300)),
+    ].map(({ problemId, points }, i) => ({ problemId, points, order: i + 1 }));
 
     if (problems.length === 0) {
         console.warn(`⚠️  [Contest Scheduler] No problems available for ${title}, skipping.`);
         return;
     }
 
-    await prisma.contest.create({
-        data: {
-            title: `${title} — ${dateStr}`,
-            slug,
-            description,
-            startTime,
-            endTime,
-            duration: 120, // 2 hours in minutes
-            contestType: type,
-            status: 'UPCOMING',
-            isPublic: true,
-            ratingChange: true,
-            problems: { create: problems },
-        },
-    });
-
-    console.log(`✅ [Contest Scheduler] Created ${type} contest for ${dateStr}`);
+    try {
+        await prisma.contest.create({
+            data: {
+                title: `${title} — ${dateStr}`,
+                slug: `${type.toLowerCase().replace('_', '-')}-${dateStr}`,
+                description,
+                startTime,
+                endTime,
+                duration: DURATION_MINUTES,
+                contestType: type,
+                problems: { create: problems },
+            },
+        });
+        console.log(`✅ [Contest Scheduler] Created ${type} contest for ${dateStr}`);
+    } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        console.log(`ℹ️  [Contest Scheduler] ${type} contest for ${dateStr} already exists`);
+    }
 }
 
 // ─── Status Transitions ─────────────────────────────────────────────────────
@@ -142,41 +118,39 @@ async function createAutoContest(
 /**
  * Runs every minute. Transitions:
  *   UPCOMING → ACTIVE  when startTime passes
- *   ACTIVE   → ENDED   when endTime passes (+ finalize)
+ *   any      → ENDED   when endTime passes and finalizeContest succeeds;
+ *                      until then the contest stays put and is retried next minute
  */
 async function transitionContestStatuses() {
     const now = new Date();
-    const io = getSocketIO();
+    await releaseProblems();
 
-    // UPCOMING → ACTIVE
     const toActivate = await prisma.contest.findMany({
-        where: { status: 'UPCOMING', startTime: { lte: now } },
+        where: { status: 'UPCOMING', startTime: { lte: now }, endTime: { gt: now } },
+        select: { id: true, title: true },
     });
     for (const c of toActivate) {
-        await prisma.contest.update({ where: { id: c.id }, data: { status: 'ACTIVE' } });
+        const { count } = await prisma.contest.updateMany({
+            where: { id: c.id, status: 'UPCOMING', startTime: { lte: now } },
+            data: { status: 'ACTIVE' },
+        });
+        if (count === 0) continue;
         console.log(`🟢 [Contest] ${c.title} is now ACTIVE`);
-        io?.to(`contest_${c.id}`).emit('contest_started', { contestId: c.id, title: c.title });
+        emitToContest(c.id, 'contest_started', { title: c.title });
     }
 
-    // ACTIVE → ENDED
     const toEnd = await prisma.contest.findMany({
-        where: { status: 'ACTIVE', endTime: { lte: now } },
+        where: { status: { in: ['UPCOMING', 'ACTIVE'] }, endTime: { lte: new Date(now.getTime() - END_BUFFER_MS) } },
+        select: { id: true, title: true },
     });
     for (const c of toEnd) {
-        await prisma.contest.update({ where: { id: c.id }, data: { status: 'ENDED' } });
-        console.log(`🔴 [Contest] ${c.title} has ENDED`);
-
-        // Finalize ranking and ratings
-        if (c.ratingChange) {
-            try {
-                await finalizeContest(c.id);
-                console.log(`🏅 [Contest] Ratings updated for ${c.title}`);
-            } catch (err) {
-                console.error(`❌ [Contest] Rating finalization failed for ${c.title}:`, err);
-            }
+        try {
+            if (!(await finalizeContest(c.id))) continue;
+            console.log(`🔴 [Contest] ${c.title} has ENDED, results are final`);
+            emitToContest(c.id, 'contest_ended', { title: c.title });
+        } catch (err) {
+            console.error(`❌ [Contest] Finalization failed for ${c.title}, will retry:`, err);
         }
-
-        io?.to(`contest_${c.id}`).emit('contest_ended', { contestId: c.id, title: c.title });
     }
 }
 
@@ -185,15 +159,14 @@ async function transitionContestStatuses() {
 export function initContestScheduler() {
     console.log('🏆 [Contest Scheduler] Initializing...');
 
-    // Create weekly contests every Sunday at 11 PM (IST offset: 17:30 UTC)
-    // For IST 11 PM = 17:30 UTC
-    cron.schedule('30 17 * * 0', async () => {
+    // Create weekly contests every Sunday at 11 PM IST
+    cron.schedule('0 23 * * 0', async () => {
         try {
             await createWeeklyContests();
         } catch (err) {
             console.error('❌ [Contest Scheduler] Failed to create weekly contests:', err);
         }
-    });
+    }, { timezone: TIMEZONE });
 
     // Transition contest statuses every minute
     cron.schedule('* * * * *', async () => {
@@ -201,6 +174,20 @@ export function initContestScheduler() {
             await transitionContestStatuses();
         } catch (err) {
             console.error('❌ [Contest Scheduler] Status transition error:', err);
+        }
+    });
+
+    // Slow mail servers must not hold up the status transitions, so reminders have their own job
+    let sending = false;
+    cron.schedule('* * * * *', async () => {
+        if (sending) return;
+        sending = true;
+        try {
+            await sendContestReminders();
+        } catch (err) {
+            console.error('❌ [Contest Scheduler] Reminder error:', err);
+        } finally {
+            sending = false;
         }
     });
 

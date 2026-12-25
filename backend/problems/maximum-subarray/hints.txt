@@ -1,0 +1,2 @@
+What is the best sum of a subarray that ends exactly at position i?
+A negative sum before you only makes the result worse.

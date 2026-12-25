@@ -1,0 +1,18 @@
+A pile of p bananas takes p / k hours, rounded up. Add this up for all piles to check a speed. The largest pile as the speed is always enough, because then every pile takes one hour. Find the smallest speed that needs at most h hours with a binary search between 1 and the largest pile.
+
+**Complexity:** Time O(n log(largest pile)).
+
+```python
+import json
+piles = json.loads(input())
+h = int(input())
+low, high = 1, max(piles)
+while low < high:
+    speed = (low + high) // 2
+    hours = sum((p + speed - 1) // speed for p in piles)
+    if hours <= h:
+        high = speed
+    else:
+        low = speed + 1
+print(low)
+```

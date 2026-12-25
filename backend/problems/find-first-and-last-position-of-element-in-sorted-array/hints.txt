@@ -1,0 +1,2 @@
+Use two binary searches, one for each end.
+The last position is just before the first number that is larger than the target.

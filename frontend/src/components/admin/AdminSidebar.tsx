@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Users, FileSpreadsheet, FilePlus, Mail, School, CreditCard, ArrowLeft } from 'lucide-react';
+import { LayoutDashboard, Users, FileSpreadsheet, FilePlus, School, CreditCard, Trophy, EyeOff, ArrowLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAdminAuthStore } from '../../store/adminAuthStore';
 
@@ -10,13 +10,14 @@ export const AdminSidebar: React.FC = () => {
     const SUPER_ADMIN_NAV = [
         { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
         { name: 'Colleges & Programs', path: '/admin/programs', icon: Users },
+        { name: 'Contests', path: '/admin/contests', icon: Trophy },
+        { name: 'Hidden problems', path: '/admin/problems', icon: EyeOff },
         { name: 'Subscriptions', path: '/admin/subscriptions', icon: CreditCard },
     ];
 
     const COLLEGE_ADMIN_NAV = [
         { name: 'College Analytics', path: `/admin/college/${activeCollegeId}`, icon: School },
         { name: 'Assign Problems', path: '/admin/program/assign', icon: FilePlus },
-        { name: 'Email Automation', path: '/admin/email', icon: Mail },
         { name: 'EOD Reports', path: '/admin/reports/eod', icon: FileSpreadsheet },
     ];
 

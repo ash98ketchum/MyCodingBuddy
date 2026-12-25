@@ -3,133 +3,133 @@ import passport from 'passport';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { Strategy as GitHubStrategy } from 'passport-github2';
 import prisma from '@/config/database';
+import { findUserByEmail, normalizeEmail } from '@/utils/email';
+import { isUsernameTaken } from '@/utils/username';
 
-// Define the shape of our user for passport serialization (though we don't use sessions, it's good practice)
-passport.serializeUser((user: any, done) => {
-  done(null, user.id);
-});
+export type OAuthProvider = 'google' | 'github';
 
-passport.deserializeUser(async (id: string, done) => {
-  try {
-    const user = await prisma.user.findUnique({ where: { id } });
-    done(null, user);
-  } catch (error) {
-    done(error, null);
-  }
-});
+const credentials = {
+  google: { clientID: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET },
+  github: { clientID: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET },
+};
 
-const generateUsername = async (email: string) => {
-  const baseUsername = email.split('@')[0];
+export const isProviderEnabled = (provider: OAuthProvider) =>
+  Boolean(credentials[provider].clientID && credentials[provider].clientSecret);
+
+const generateUsername = async (emailName: string) => {
+  const baseUsername = emailName.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 24).padEnd(3, '0');
   let username = baseUsername;
   let counter = 1;
 
   while (true) {
-    const existing = await prisma.user.findUnique({ where: { username } });
-    if (!existing) return username;
+    if (!(await isUsernameTaken(username))) return username;
     username = `${baseUsername}${counter}`;
     counter++;
   }
 };
 
-// Google Strategy
-passport.use(
-  new GoogleStrategy(
-    {
-      clientID: process.env.GOOGLE_CLIENT_ID || 'missing',
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'missing',
-      callbackURL: '/api/auth/google/callback',
-    },
-    async (accessToken, refreshToken, profile, done) => {
-      try {
-        const email = profile.emails?.[0].value;
-        if (!email) {
-          return done(new Error('No email found from Google profile'), false);
-        }
+interface OAuthProfile {
+  provider: OAuthProvider;
+  id: string;
+  emails: { value: string; verified?: boolean; primary?: boolean }[];
+  fullName?: string;
+  avatar?: string;
+}
 
-        // Check if user already exists
-        let user = await prisma.user.findFirst({
-          where: {
-            OR: [{ googleId: profile.id }, { email }],
-          },
-        });
+// Resolves to a user, or to the error code shown by the frontend
+export const findOrCreateOAuthUser = async (profile: OAuthProfile) => {
+  const isGoogle = profile.provider === 'google';
 
-        if (user) {
-          // If user exists but doesn't have googleId linked, link it
-          if (!user.googleId) {
-            user = await prisma.user.update({
-              where: { id: user.id },
-              data: { googleId: profile.id, avatar: user.avatar || profile.photos?.[0].value },
-            });
-          }
-          return done(null, user);
-        }
+  const linkedUser = await prisma.user.findUnique({
+    where: isGoogle ? { googleId: profile.id } : { githubId: profile.id },
+    include: { collegeAdmin: true },
+  });
+  if (linkedUser) return { user: linkedUser };
 
-        // Create new user
-        const username = await generateUsername(email);
-        user = await prisma.user.create({
-          data: {
-            googleId: profile.id,
-            email,
-            username,
-            fullName: profile.displayName,
-            avatar: profile.photos?.[0].value,
-          },
-        });
+  if (profile.emails.length === 0) return { error: 'no_email' };
 
-        done(null, user);
-      } catch (error) {
-        done(error, false);
-      }
+  const verified = profile.emails.filter((email) => email.verified === true);
+  const verifiedEmail = verified.find((email) => email.primary) ?? verified[0];
+  if (!verifiedEmail) return { error: 'email_not_verified' };
+
+  const email = normalizeEmail(verifiedEmail.value);
+  const providerId = isGoogle ? { googleId: profile.id } : { githubId: profile.id };
+  const existingUser = await findUserByEmail(email);
+
+  if (existingUser) {
+    if (isGoogle ? existingUser.googleId : existingUser.githubId) {
+      return { error: 'already_linked' };
     }
-  )
-);
+    const user = await prisma.user.update({
+      where: { id: existingUser.id },
+      data: {
+        ...providerId,
+        avatar: existingUser.avatar || profile.avatar,
+        isVerified: true,
+        // Whoever registered an unverified address may not own it, so their password must not survive the link
+        ...(!existingUser.isVerified && { password: null }),
+      },
+      include: { collegeAdmin: true },
+    });
+    return { user };
+  }
 
-// GitHub Strategy
-passport.use(
-  new GitHubStrategy(
-    {
-      clientID: process.env.GITHUB_CLIENT_ID || 'missing',
-      clientSecret: process.env.GITHUB_CLIENT_SECRET || 'missing',
-      callbackURL: '/api/auth/github/callback',
-      scope: ['user:email'],
+  const user = await prisma.user.create({
+    data: {
+      ...providerId,
+      email,
+      isVerified: true,
+      username: await generateUsername(email.split('@')[0]),
+      fullName: profile.fullName,
+      avatar: profile.avatar,
     },
-    async (accessToken: string, refreshToken: string, profile: any, done: any) => {
-      try {
-        const email = profile.emails?.[0].value || `${profile.username}@github.com`;
+    include: { collegeAdmin: true },
+  });
+  return { user };
+};
 
-        let user = await prisma.user.findFirst({
-          where: {
-            OR: [{ githubId: profile.id }, { email }],
-          },
-        });
-
-        if (user) {
-          if (!user.githubId) {
-            user = await prisma.user.update({
-              where: { id: user.id },
-              data: { githubId: profile.id, avatar: user.avatar || profile.photos?.[0].value },
-            });
-          }
-          return done(null, user);
-        }
-
-        const username = await generateUsername(email);
-        user = await prisma.user.create({
-          data: {
-            githubId: profile.id,
-            email,
-            username,
-            fullName: profile.displayName || profile.username,
-            avatar: profile.photos?.[0].value,
-          },
-        });
-
-        done(null, user);
-      } catch (error) {
-        done(error, false);
-      }
+const verify = (provider: OAuthProvider) =>
+  async (_accessToken: string, _refreshToken: string, profile: any, done: any) => {
+    try {
+      const { user, error } = await findOrCreateOAuthUser({
+        provider,
+        id: String(profile.id),
+        emails: profile.emails ?? [],
+        fullName: profile.displayName || profile.username,
+        avatar: profile.photos?.[0]?.value,
+      });
+      done(null, user ?? false, error && { message: error });
+    } catch (error) {
+      done(error, false);
     }
-  )
-);
+  };
+
+if (isProviderEnabled('google')) {
+  passport.use(
+    new GoogleStrategy(
+      {
+        clientID: credentials.google.clientID!,
+        clientSecret: credentials.google.clientSecret!,
+        callbackURL: '/api/auth/google/callback',
+      },
+      verify('google')
+    )
+  );
+}
+
+if (isProviderEnabled('github')) {
+  passport.use(
+    new GitHubStrategy(
+      {
+        clientID: credentials.github.clientID!,
+        clientSecret: credentials.github.clientSecret!,
+        callbackURL: '/api/auth/github/callback',
+        scope: ['user:email'],
+        allRawEmails: true,
+      } as any,
+      verify('github')
+    )
+  );
+}
 
 export default passport;

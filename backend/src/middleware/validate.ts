@@ -18,9 +18,14 @@ export const validate = (schema: ZodSchema) => {
         message: e.message,
       }));
 
+      const [first] = error.errors ?? [];
+      const label = String(first?.path.at(-1) ?? '')
+        .replace(/([A-Z])/g, ' $1')
+        .toLowerCase();
+
       return res.status(400).json({
         success: false,
-        message: 'Validation failed',
+        message: first ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${first.message}` : 'Validation failed',
         errors,
       });
     }

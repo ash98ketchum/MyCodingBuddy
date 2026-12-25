@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { QrCode, Phone, CreditCard, Heart, Copy, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-// @ts-ignore
 import qrImage from '../../assests/QR/WhatsApp Image 2026-03-02 at 9.14.19 AM.jpeg';
 
 const SupportUsPage = () => {

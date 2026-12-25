@@ -1,0 +1,20 @@
+The digits already start with the ones, so walk through both lists together. Add the two digits and the carry, write down the last digit of the sum and carry the rest. A list that has ended counts as 0. Go on while a digit or a carry is left.
+
+**Complexity:** Time O(m + n).
+
+```python
+import json
+a = json.loads(input())
+b = json.loads(input())
+result, carry, i = [], 0, 0
+while i < len(a) or i < len(b) or carry:
+    total = carry
+    if i < len(a):
+        total += a[i]
+    if i < len(b):
+        total += b[i]
+    result.append(total % 10)
+    carry = total // 10
+    i += 1
+print(json.dumps(result))
+```

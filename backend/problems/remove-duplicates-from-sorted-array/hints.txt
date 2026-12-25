@@ -1,0 +1,2 @@
+The array is sorted. Where are equal numbers?
+Compare each number with the last one you kept.

@@ -39,18 +39,18 @@ export const CollegeOverviewCards: React.FC = () => {
             bg: 'bg-emerald-50'
         },
         {
-            title: 'Avg Solve Rate',
-            value: `${overview.avgSolveRate}%`,
+            title: 'Assigned Problems Solved',
+            value: overview.avgSolveRate === null ? 'No assignments' : `${overview.avgSolveRate}%`,
             icon: Target,
             color: 'text-purple-600',
             bg: 'bg-purple-50'
         },
         {
-            title: 'Integrity Score',
-            value: `${overview.integrityScore}%`,
+            title: 'Integrity',
+            value: 'Not tracked',
             icon: ShieldCheck,
-            color: overview.integrityScore < 80 ? 'text-red-500' : 'text-accent',
-            bg: overview.integrityScore < 80 ? 'bg-red-50' : 'bg-accent/10'
+            color: 'text-gray-400',
+            bg: 'bg-gray-50'
         }
     ];
 

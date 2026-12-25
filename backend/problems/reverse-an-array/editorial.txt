@@ -1,0 +1,14 @@
+Swap the outer two elements, then reverse the part in between. The recursion ends when the two positions meet. Python limits how deep a recursion may go, so this sample does the same swaps in a loop.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+arr = json.loads(input())
+left, right = 0, len(arr) - 1
+while left < right:
+    arr[left], arr[right] = arr[right], arr[left]
+    left += 1
+    right -= 1
+print(json.dumps(arr))
+```

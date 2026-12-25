@@ -1,8 +1,8 @@
 // frontend/src/components/problem/VerdictResultPanel.tsx
 //
-// The main "Results" left-panel tab content.
+// The main "Results" left-panel tab content, for submissions. Runs use ResultPanel instead.
 // Shows rich detail for EVERY verdict type:
-//   ACCEPTED            → runtime/memory analytics + "Beats X%" bars
+//   ACCEPTED            → runtime and memory used
 //   WRONG_ANSWER        → exact failing test case: input / expected / actual
 //   RUNTIME_ERROR       → full stack trace, line numbers extracted from stderr
 //   COMPILATION_ERROR   → full compiler output, line-by-line
@@ -15,7 +15,8 @@ import {
     Terminal, Zap, ChevronDown, ChevronRight,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Submission, Problem } from '@/types';
+import { HiddenCaseNote, JudgeErrorNote } from '@/components/problem/ResultNotes';
+import { Submission, Problem, TestCaseResult } from '@/types';
 
 interface Props {
     result: Submission;
@@ -50,29 +51,6 @@ function extractLineNumbers(text: string): Array<{ line: number; msg: string }> 
     return lines;
 }
 
-/** Given total accepted + submission counts → fake a "beats X%" percentile */
-function getRuntimePercentile(execMs: number, problemTimeLimit: number): number {
-    // Simple heuristic: map execution time relative to time limit onto a percentile
-    const ratio = execMs / problemTimeLimit;
-    if (ratio < 0.05) return 97;
-    if (ratio < 0.1) return 92;
-    if (ratio < 0.2) return 82;
-    if (ratio < 0.35) return 70;
-    if (ratio < 0.5) return 55;
-    if (ratio < 0.7) return 40;
-    return 25;
-}
-
-function getMemoryPercentile(memKb: number, limitMb: number): number {
-    const limitKb = limitMb * 1024;
-    const ratio = memKb / limitKb;
-    if (ratio < 0.05) return 95;
-    if (ratio < 0.1) return 88;
-    if (ratio < 0.2) return 75;
-    if (ratio < 0.35) return 60;
-    return 40;
-}
-
 // ── sub-components ────────────────────────────────────────────────────────────
 
 const CodeBlock: React.FC<{ label: string; content: string; colorClass?: string }> = ({
@@ -92,43 +70,20 @@ const StatCard: React.FC<{
     icon: React.ReactNode;
     label: string;
     value: string;
-    sub: string;
-    percentile: number;
     color: string;
-}> = ({ icon, label, value, sub, percentile, color }) => (
+}> = ({ icon, label, value, color }) => (
     <div className={`rounded-xl border p-4 flex-1 min-w-0 ${color}`}>
         <div className="flex items-center gap-2 mb-3">
             {icon}
             <span className="text-xs font-semibold uppercase tracking-widest text-gray-400">{label}</span>
         </div>
-        <p className="text-2xl font-bold text-white mb-0.5">{value}</p>
-        <p className="text-xs text-gray-500 mb-3">{sub}</p>
-        {/* Percentile bar */}
-        <div className="relative h-1.5 bg-[#2B303B] rounded-full overflow-hidden">
-            <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${percentile}%` }}
-                transition={{ duration: 1, ease: 'easeOut' }}
-                className="absolute inset-y-0 left-0 bg-emerald-500 rounded-full"
-            />
-        </div>
-        <p className="text-xs font-bold text-emerald-400 mt-1.5">Beats {percentile}%</p>
+        <p className="text-2xl font-bold text-white">{value}</p>
     </div>
 );
 
 // ── test case accordion ───────────────────────────────────────────────────────
-interface TestResult {
-    testCaseNumber: number;
-    input: string;
-    expectedOutput: string;
-    actualOutput?: string;
-    passed: boolean;
-    executionTime?: number;
-    error?: string;
-}
-
-const TestCaseAccordion: React.FC<{ test: TestResult }> = ({ test }) => {
-    const [open, setOpen] = useState(!test.passed);
+const TestCaseAccordion: React.FC<{ test: TestCaseResult }> = ({ test }) => {
+    const [open, setOpen] = useState(!test.passed && !test.hidden);
     return (
         <div className="border border-[#2B303B] rounded-lg overflow-hidden text-xs">
             <button
@@ -145,7 +100,7 @@ const TestCaseAccordion: React.FC<{ test: TestResult }> = ({ test }) => {
                     </span>
                 </div>
                 <div className="flex items-center gap-3 text-gray-600">
-                    {test.executionTime != null && <span>{test.executionTime}ms</span>}
+                    {test.executionTime != null && <span>{Math.round(test.executionTime)}ms</span>}
                     {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </div>
             </button>
@@ -159,16 +114,18 @@ const TestCaseAccordion: React.FC<{ test: TestResult }> = ({ test }) => {
                         transition={{ duration: 0.18 }}
                         className="overflow-hidden"
                     >
-                        <div className="px-4 py-3 space-y-2.5 bg-[#0F1115] border-t border-[#2B303B]">
-                            <CodeBlock label="Input" content={test.input} />
-                            <CodeBlock label="Expected" content={test.expectedOutput} colorClass="text-emerald-300" />
-                            {!test.passed && test.actualOutput !== undefined && !test.error && (
-                                <CodeBlock label="Your Output" content={test.actualOutput} colorClass="text-rose-300" />
-                            )}
-                            {test.error && (
-                                <CodeBlock label="Error" content={test.error} colorClass="text-orange-300" />
-                            )}
-                        </div>
+                        {test.hidden ? <HiddenCaseNote testCaseNumber={test.testCaseNumber} /> : (
+                            <div className="px-4 py-3 space-y-2.5 bg-[#0F1115] border-t border-[#2B303B]">
+                                <CodeBlock label="Input" content={test.input ?? ''} />
+                                <CodeBlock label="Expected" content={test.expectedOutput ?? ''} colorClass="text-emerald-300" />
+                                {!test.passed && test.actualOutput !== undefined && !test.error && (
+                                    <CodeBlock label="Your Output" content={test.actualOutput} colorClass="text-rose-300" />
+                                )}
+                                {test.error && (
+                                    <CodeBlock label="Error" content={test.error} colorClass="text-orange-300" />
+                                )}
+                            </div>
+                        )}
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -181,13 +138,12 @@ const TestCaseAccordion: React.FC<{ test: TestResult }> = ({ test }) => {
 export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
     const { verdict, testCasesPassed = 0, totalTestCases = 0, executionTime, memoryUsed, errorMessage, testResults } = result;
 
-    const parsedTests: TestResult[] = useMemo(() => {
-        if (!Array.isArray(testResults)) return [];
-        return testResults as TestResult[];
-    }, [testResults]);
-
-    const firstFailed = parsedTests.find(t => !t.passed);
+    // Code that doesn't compile never reaches a test case
+    const tests: TestCaseResult[] = Array.isArray(testResults) && verdict !== 'COMPILATION_ERROR' ? testResults : [];
+    const firstFailed = tests.find(t => !t.passed);
+    const visibleFailure = firstFailed?.hidden ? undefined : firstFailed;
     const errorText = errorMessage || '';
+    const summary = `${testCasesPassed}/${totalTestCases} test cases passed`;
 
     // Line-number extraction for error verdicts
     const errorLines = useMemo(() => {
@@ -195,9 +151,7 @@ export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
         return extractLineNumbers(errorText);
     }, [verdict, errorText]);
 
-    // Runtime / memory percentile
-    const runtimePct = executionTime != null ? getRuntimePercentile(executionTime, problem.timeLimit) : null;
-    const memPct = memoryUsed != null ? getMemoryPercentile(memoryUsed, problem.memoryLimit) : null;
+    if (result.judgeError) return <JudgeErrorNote message={errorMessage} />;
 
     return (
         <div className="space-y-4 pb-10">
@@ -213,7 +167,7 @@ export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
                         <CheckCircle size={26} className="text-emerald-400" />
                         <div>
                             <p className="text-lg font-bold text-emerald-400">Accepted</p>
-                            <p className="text-xs text-gray-500">{testCasesPassed}/{totalTestCases} test cases passed</p>
+                            <p className="text-xs text-gray-500">{summary}</p>
                         </div>
                     </div>
                 </motion.div>
@@ -225,7 +179,7 @@ export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
                         <XCircle size={26} className="text-rose-400" />
                         <div>
                             <p className="text-lg font-bold text-rose-400">Wrong Answer</p>
-                            <p className="text-xs text-gray-500">{testCasesPassed}/{totalTestCases} test cases passed</p>
+                            <p className="text-xs text-gray-500">{summary}</p>
                         </div>
                     </div>
                 </div>
@@ -280,27 +234,23 @@ export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
             )}
 
             {/* ── ACCEPTED: performance analytics ── */}
-            {verdict === 'ACCEPTED' && (runtimePct !== null || memPct !== null) && (
+            {verdict === 'ACCEPTED' && (executionTime != null || memoryUsed != null) && (
                 <div className="space-y-3">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-600">Performance</p>
                     <div className="flex gap-3">
-                        {executionTime != null && runtimePct !== null && (
+                        {executionTime != null && (
                             <StatCard
                                 icon={<Zap size={14} className="text-emerald-400" />}
                                 label="Runtime"
-                                value={`${executionTime} ms`}
-                                sub={`faster than average`}
-                                percentile={runtimePct}
+                                value={`${Math.round(executionTime)} ms`}
                                 color="bg-emerald-500/5 border-emerald-500/20"
                             />
                         )}
-                        {memoryUsed != null && memPct !== null && (
+                        {memoryUsed != null && (
                             <StatCard
                                 icon={<Database size={14} className="text-sky-400" />}
                                 label="Memory"
                                 value={`${(memoryUsed / 1024).toFixed(1)} MB`}
-                                sub="less than average"
-                                percentile={memPct}
                                 color="bg-sky-500/5 border-sky-500/20"
                             />
                         )}
@@ -343,37 +293,39 @@ export const VerdictResultPanel: React.FC<Props> = ({ result, problem }) => {
                     {errorText && (
                         <CodeBlock label="Error Output" content={errorText} colorClass="text-orange-200" />
                     )}
-                    {firstFailed && (
-                        <CodeBlock label="Last Executed Input" content={firstFailed.input} />
+                    {visibleFailure && (
+                        <CodeBlock label="Last Executed Input" content={visibleFailure.input ?? ''} />
                     )}
                 </div>
             )}
 
             {/* ── WRONG ANSWER: show the failing test case ── */}
-            {verdict === 'WRONG_ANSWER' && firstFailed && (
+            {verdict === 'WRONG_ANSWER' && visibleFailure && (
                 <div className="space-y-2">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-600">Failing Test Case</p>
-                    <CodeBlock label="Input" content={firstFailed.input} />
-                    <CodeBlock label="Expected Output" content={firstFailed.expectedOutput} colorClass="text-emerald-300" />
-                    <CodeBlock label="Your Output" content={firstFailed.actualOutput ?? ''} colorClass="text-rose-300" />
+                    <CodeBlock label="Input" content={visibleFailure.input ?? ''} />
+                    <CodeBlock label="Expected Output" content={visibleFailure.expectedOutput ?? ''} colorClass="text-emerald-300" />
+                    <CodeBlock label="Your Output" content={visibleFailure.actualOutput ?? ''} colorClass="text-rose-300" />
                 </div>
             )}
 
             {/* ── TLE: last executed input ── */}
-            {verdict === 'TIME_LIMIT_EXCEEDED' && firstFailed && (
+            {verdict === 'TIME_LIMIT_EXCEEDED' && visibleFailure && (
                 <div className="space-y-2">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-600">Last Executed Input</p>
-                    <CodeBlock label="Input" content={firstFailed.input} />
+                    <CodeBlock label="Input" content={visibleFailure.input ?? ''} />
                 </div>
             )}
 
+            {firstFailed?.hidden && <HiddenCaseNote testCaseNumber={firstFailed.testCaseNumber} />}
+
             {/* ── All test cases accordion (for full submissions) ── */}
-            {parsedTests.length > 0 && (
+            {tests.length > 0 && (
                 <div className="space-y-1.5">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-600">
                         All Test Cases ({testCasesPassed}/{totalTestCases})
                     </p>
-                    {parsedTests.map(t => (
+                    {tests.map(t => (
                         <TestCaseAccordion key={t.testCaseNumber} test={t} />
                     ))}
                 </div>

@@ -1,0 +1,2 @@
+The median splits all numbers into two halves. If you know how many come from the shorter array, how many come from the other one?
+The split is right when the largest number on the left is not larger than the smallest on the right. Search for it in the shorter array.

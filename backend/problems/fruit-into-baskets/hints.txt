@@ -1,0 +1,2 @@
+In other words: what is the longest subarray with at most two different values?
+Extend the window on the right. When it holds three types, shrink it on the left.

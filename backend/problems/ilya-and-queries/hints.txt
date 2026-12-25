@@ -1,0 +1,2 @@
+Going through the string for every query is too slow. What could you prepare once?
+Count the equal neighbours up to every position.

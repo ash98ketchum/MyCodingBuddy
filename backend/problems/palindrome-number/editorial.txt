@@ -1,0 +1,12 @@
+A negative number is never a palindrome because of its minus sign. Otherwise reverse the digits with % 10 and // 10, and compare the result with x. Comparing the text with its reverse works too.
+
+**Complexity:** Time O(number of digits).
+
+```python
+x = int(input())
+reverse, rest = 0, x
+while rest > 0:
+    reverse = reverse * 10 + rest % 10
+    rest //= 10
+print('true' if x >= 0 and reverse == x else 'false')
+```

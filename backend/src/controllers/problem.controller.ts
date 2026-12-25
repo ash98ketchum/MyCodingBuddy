@@ -1,21 +1,86 @@
 // backend/src/controllers/problem.controller.ts
 import { Request, Response } from 'express';
+import { Difficulty, Prisma } from '@prisma/client';
+import { z } from 'zod';
 import prisma from '@/config/database';
 import { AppError } from '@/middleware/error';
+import { parsePagination } from '@/middleware/pagination';
+import { AuthRequest } from '@/middleware/auth';
+import { findLiveContest } from '@/services/contest.service';
 import { problemLoader } from '@/services/problemLoader.service';
+import { publicProblem, visibleProblem } from '@/services/problemVisibility.service';
 
-export const getProblems = async (req: Request, res: Response) => {
+const text = (field: string) => z.string({ required_error: `${field} is required` }).trim().min(1, `${field} is required`);
+const optionalText = z.string().nullish();
+
+const problemSchema = z.object({
+  title: text('Title').pipe(z.string().max(200)),
+  description: text('Description'),
+  difficulty: z.nativeEnum(Difficulty),
+  rating: z.number().int().min(0).max(5000).optional(),
+  tags: z.array(z.string().trim().min(1)).max(30).default([]),
+  sampleInput: z.string().default(''),
+  sampleOutput: z.string().default(''),
+  explanation: optionalText,
+  constraints: optionalText,
+  timeLimit: z.number().int().min(100).max(15000).optional(),
+  memoryLimit: z.number().int().min(16).max(512).optional(),
+  isFree: z.boolean().optional(),
+  isPremium: z.boolean().optional(),
+  isHidden: z.boolean().optional(),
+});
+
+const testCasesSchema = z
+  .array(
+    z.object({
+      input: z.string(),
+      expectedOutput: z.string(),
+      isHidden: z.boolean().default(false),
+      isSample: z.boolean().default(false),
+      points: z.number().int().min(0).default(10),
+    })
+  )
+  .max(500);
+
+const createProblemSchema = problemSchema.extend({ testCases: testCasesSchema.default([]) });
+const updateProblemSchema = problemSchema.partial().extend({ testCases: testCasesSchema.optional() });
+
+const parseBody = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    const { path, message } = result.error.errors[0];
+    throw new AppError(path.length ? `${path.join('.')}: ${message}` : message, 400);
+  }
+  return result.data;
+};
+
+const problemFilterSchema = z.object({
+  difficulty: z.nativeEnum(Difficulty).optional(),
+  tags: z.string().optional(),
+  search: z.string().max(200).optional(),
+  // Only administrators get to see hidden problems
+  visibility: z.enum(['public', 'hidden', 'all']).default('public'),
+});
+
+export const getProblems = async (req: AuthRequest, res: Response) => {
   try {
-    const { difficulty, tags, search, page = '1', limit = '20' } = req.query;
+    const { difficulty, tags, search, visibility } = parseBody(problemFilterSchema, req.query);
+    const { page, limit, skip } = parsePagination(req.query, 20);
 
     const where: any = {};
+
+    if (req.user?.role !== 'ADMIN' || visibility === 'public') {
+      where.AND = publicProblem();
+    } else if (visibility === 'hidden') {
+      where.NOT = publicProblem();
+    }
 
     if (difficulty) {
       where.difficulty = difficulty;
     }
 
     if (tags) {
-      const tagArray = (tags as string).split(',');
+      const tagArray = tags.split(',');
       where.tags = {
         hasSome: tagArray,
       };
@@ -23,14 +88,10 @@ export const getProblems = async (req: Request, res: Response) => {
 
     if (search) {
       where.OR = [
-        { title: { contains: search as string, mode: 'insensitive' } },
-        { description: { contains: search as string, mode: 'insensitive' } },
+        { title: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
       ];
     }
-
-    const pageNum = parseInt(page as string);
-    const limitNum = parseInt(limit as string);
-    const skip = (pageNum - 1) * limitNum;
 
     const [problems, total] = await Promise.all([
       prisma.problem.findMany({
@@ -47,10 +108,11 @@ export const getProblems = async (req: Request, res: Response) => {
           isFree: true,
           isPremium: true,
           createdAt: true,
+          publicAt: true,
         },
         orderBy: { createdAt: 'desc' },
         skip,
-        take: limitNum,
+        take: limit,
       }),
       prisma.problem.count({ where }),
     ]);
@@ -58,12 +120,12 @@ export const getProblems = async (req: Request, res: Response) => {
     res.json({
       success: true,
       data: {
-        problems,
+        problems: problems.map(({ publicAt, ...problem }) => ({ ...problem, isHidden: publicAt === null })),
         pagination: {
-          page: pageNum,
-          limit: limitNum,
+          page,
+          limit,
           total,
-          pages: Math.ceil(total / limitNum),
+          pages: Math.ceil(total / limit),
         },
       },
     });
@@ -72,12 +134,40 @@ export const getProblems = async (req: Request, res: Response) => {
   }
 };
 
-export const getProblem = async (req: Request, res: Response) => {
+export const setBookmark = async (req: AuthRequest, res: Response) => {
+  const key = { userId: req.user!.userId, problemId: req.params.id as string };
+  if (!(await prisma.problem.count({ where: { id: key.problemId, ...visibleProblem(req.user) } }))) {
+    throw new AppError('Problem not found', 404);
+  }
+  await prisma.bookmark.upsert({ where: { userId_problemId: key }, create: key, update: {} });
+  res.json({ success: true });
+};
+
+export const removeBookmark = async (req: AuthRequest, res: Response) => {
+  await prisma.bookmark.deleteMany({ where: { userId: req.user!.userId, problemId: req.params.id as string } });
+  res.json({ success: true });
+};
+
+/** The explained solution. It stays closed while the problem is part of a running contest. */
+export const getEditorial = async (req: AuthRequest, res: Response) => {
+  const slug = req.params.slug as string;
+  const problem = await prisma.problem.findFirst({ where: { slug, ...visibleProblem(req.user) }, select: { id: true } });
+  const editorial = problem && problemLoader.getProblemMeta(slug)?.editorial;
+  if (!editorial) throw new AppError('There is no solution for this problem yet', 404);
+  const { userId } = req.user!;
+  if (await findLiveContest(problem.id, userId)) {
+    throw new AppError('The solution opens when the contest is over', 403);
+  }
+  await prisma.solutionView.createMany({ data: [{ userId, problemId: problem.id }], skipDuplicates: true });
+  res.json({ success: true, data: { editorial } });
+};
+
+export const getProblem = async (req: AuthRequest, res: Response) => {
   try {
     const { slug } = req.params;
 
-    const problem = await prisma.problem.findUnique({
-      where: { slug: slug as string },
+    const problem = await prisma.problem.findFirst({
+      where: { slug: slug as string, ...visibleProblem(req.user) },
       include: {
         createdBy: {
           select: {
@@ -95,7 +185,10 @@ export const getProblem = async (req: Request, res: Response) => {
     // Connect with File-based System
     const problemSlug = slug as string;
     const fileMeta = problemLoader.getProblemMeta(problemSlug);
-    const fileSampleCases = problemLoader.getSampleTestCases(problemSlug);
+    const [sampleCases, liveContest] = await Promise.all([
+      problemLoader.getTestCases(problem, true),
+      findLiveContest(problem.id, req.user?.userId),
+    ]);
 
     if (fileMeta) {
       problem.title = fileMeta.title;
@@ -106,8 +199,11 @@ export const getProblem = async (req: Request, res: Response) => {
     // Merge sample test cases
     const mergedData = {
       ...problem,
-      testCases: fileSampleCases.map((tc, idx) => ({
-        id: `file-sample-${idx}`,
+      liveContest,
+      hints: liveContest ? [] : fileMeta?.hints ?? [],
+      hasEditorial: !liveContest && Boolean(fileMeta?.editorial),
+      testCases: sampleCases.map((tc, idx) => ({
+        id: `sample-${idx}`,
         input: tc.input,
         expectedOutput: tc.expectedOutput,
         isSample: true,
@@ -134,16 +230,24 @@ export const createProblem = async (req: any, res: Response) => {
       sampleOutput,
       explanation,
       constraints,
+      rating,
       timeLimit,
       memoryLimit,
+      isFree,
+      isPremium,
+      isHidden,
       testCases,
-    } = req.body;
+    } = parseBody(createProblemSchema, req.body);
 
     // Generate slug from title
     const slug = title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
+
+    if (!slug) {
+      throw new AppError('Title must contain letters or numbers', 400);
+    }
 
     // Check if slug exists
     const existingProblem = await prisma.problem.findUnique({
@@ -165,16 +269,20 @@ export const createProblem = async (req: any, res: Response) => {
         sampleOutput,
         explanation,
         constraints,
-        timeLimit: timeLimit || 2000,
-        memoryLimit: memoryLimit || 256,
+        rating,
+        timeLimit,
+        memoryLimit,
+        isFree,
+        isPremium,
+        publicAt: isHidden ? null : new Date(),
         createdById: req.user.userId,
         testCases: {
-          create: testCases?.map((tc: any) => ({
+          create: testCases.map((tc) => ({
             input: tc.input,
             expectedOutput: tc.expectedOutput,
-            isHidden: tc.isHidden || false,
-            isSample: tc.isSample || false,
-            points: tc.points || 10,
+            isHidden: tc.isHidden,
+            isSample: tc.isSample,
+            points: tc.points,
           })),
         },
       },
@@ -196,11 +304,24 @@ export const createProblem = async (req: any, res: Response) => {
 export const updateProblem = async (req: any, res: Response) => {
   try {
     const { id } = req.params;
-    const updateData = req.body;
+    const { testCases, isHidden, ...updateData } = parseBody(updateProblemSchema, req.body);
+
+    // People may already have read or solved a public problem
+    if (isHidden && (await prisma.problem.count({ where: { id, ...publicProblem() } }))) {
+      throw new AppError('This problem is already public, so it cannot be hidden', 409);
+    }
+    if (isHidden === false) {
+      await prisma.problem.updateMany({ where: { id, publicAt: null }, data: { publicAt: new Date() } });
+    }
 
     const problem = await prisma.problem.update({
       where: { id },
-      data: updateData,
+      data: {
+        ...updateData,
+        ...(testCases && {
+          testCases: { deleteMany: {}, create: testCases as Prisma.TestCaseCreateWithoutProblemInput[] },
+        }),
+      },
     });
 
     res.json({
@@ -234,12 +355,13 @@ export const getProblemStats = async (req: Request, res: Response) => {
   try {
     const stats = await prisma.problem.groupBy({
       by: ['difficulty'],
+      where: publicProblem(),
       _count: {
         id: true,
       },
     });
 
-    const total = await prisma.problem.count();
+    const total = await prisma.problem.count({ where: publicProblem() });
 
     res.json({
       success: true,
@@ -258,12 +380,13 @@ export const getGlobalStats = async (req: Request, res: Response) => {
     const [
       totalProblems,
       totalUsers,
-      totalSubmissions,
+      submissions,
       totalContests
     ] = await Promise.all([
-      prisma.problem.count(),
+      prisma.problem.count({ where: publicProblem() }),
       prisma.user.count({ where: { role: 'USER' } }), // Only count regular users
-      prisma.submission.count(),
+      // The same counters the problem pages show, so the numbers add up
+      prisma.problem.aggregate({ _sum: { submissionCount: true } }),
       prisma.contest.count()
     ]);
 
@@ -272,7 +395,7 @@ export const getGlobalStats = async (req: Request, res: Response) => {
       data: {
         totalProblems,
         totalUsers,
-        totalSubmissions,
+        totalSubmissions: submissions._sum.submissionCount ?? 0,
         totalContests
       }
     });

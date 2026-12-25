@@ -1,0 +1,8 @@
+The largest value is a + b + c. Subtracting each of the other three from it leaves c, b and a. Subtract the largest pair sum first to get them in ascending order.
+
+**Complexity:** Time O(1).
+
+```python
+x = sorted(map(int, input().split()))
+print(x[3] - x[2], x[3] - x[1], x[3] - x[0])
+```

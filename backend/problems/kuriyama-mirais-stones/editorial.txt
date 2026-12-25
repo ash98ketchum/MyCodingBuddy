@@ -1,0 +1,15 @@
+With prefix sums p, the sum from l to r is `p[r] - p[l - 1]`. Build one for the original costs and one for the sorted costs, then answer each question from the right one. Use 64-bit integers in C++ or Java.
+
+**Complexity:** Time O(n log n + m).
+
+```python
+import sys
+from itertools import accumulate
+data = list(map(int, sys.stdin.read().split()))
+n = data[0]
+v = data[1:n + 1]
+sums = {1: [0, *accumulate(v)], 2: [0, *accumulate(sorted(v))]}
+for i in range(n + 2, len(data), 3):
+    kind, l, r = data[i:i + 3]
+    print(sums[kind][r] - sums[kind][l - 1])
+```

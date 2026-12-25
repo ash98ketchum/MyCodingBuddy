@@ -1,27 +1,36 @@
 // frontend/src/pages/Support/ReportPage.tsx
 import React, { useState } from 'react';
+import { useAuthStore } from '@/store';
 import { motion } from 'framer-motion';
-import { Bug, AlertTriangle, CheckCircle, Upload } from 'lucide-react';
+import { Bug, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui';
+import api from '@/services/api';
 import toast from 'react-hot-toast';
 
 const ReportPage = () => {
     const [loading, setLoading] = useState(false);
+    const user = useAuthStore((state) => (state.isGuest ? null : state.user));
     const [severity, setSeverity] = useState('low');
     const [formData, setFormData] = useState({
         title: '',
         description: '',
         steps: '',
-        environment: ''
+        environment: '',
+        email: user?.email ?? ''
     });
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        toast.success('Bug report submitted successfully! Thank you for helping us improve.');
-        setFormData({ title: '', description: '', steps: '', environment: '' });
-        setLoading(false);
+        try {
+            await api.sendSupportRequest('bug-report', { ...formData, severity });
+            toast.success('Bug report sent. Thank you!');
+            setFormData({ title: '', description: '', steps: '', environment: '', email: formData.email });
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || 'Could not reach the server. Your text is still here, please try again.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -51,11 +60,12 @@ const ReportPage = () => {
                 >
                     <form onSubmit={handleSubmit} className="space-y-6">
                         <div>
-                            <label className="block text-sm font-medium mb-2">Issue Title</label>
+                            <label htmlFor="bug-title" className="block text-sm font-medium mb-2">Issue Title <span className="text-error" aria-hidden="true">*</span></label>
                             <input
                                 type="text"
                                 required
                                 placeholder="E.g., Submission fails with 500 error"
+                                id="bug-title"
                                 value={formData.title}
                                 onChange={e => setFormData({ ...formData, title: e.target.value })}
                                 className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
@@ -69,6 +79,7 @@ const ReportPage = () => {
                                     <button
                                         key={level}
                                         type="button"
+                                        aria-pressed={severity === level}
                                         onClick={() => setSeverity(level)}
                                         className={`p-3 rounded-lg border capitalize transition-all ${severity === level
                                                 ? 'border-accent bg-accent/10 text-accent font-semibold'
@@ -82,11 +93,12 @@ const ReportPage = () => {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium mb-2">Description</label>
+                            <label htmlFor="bug-description" className="block text-sm font-medium mb-2">Description <span className="text-error" aria-hidden="true">*</span></label>
                             <textarea
                                 required
                                 rows={4}
                                 placeholder="Describe what happened..."
+                                id="bug-description"
                                 value={formData.description}
                                 onChange={e => setFormData({ ...formData, description: e.target.value })}
                                 className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none resize-none"
@@ -94,11 +106,12 @@ const ReportPage = () => {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium mb-2">Steps to Reproduce</label>
+                            <label htmlFor="bug-steps" className="block text-sm font-medium mb-2">Steps to Reproduce <span className="text-error" aria-hidden="true">*</span></label>
                             <textarea
                                 required
                                 rows={4}
                                 placeholder="1. Go to page...&#10;2. Click button...&#10;3. Observe error..."
+                                id="bug-steps"
                                 value={formData.steps}
                                 onChange={e => setFormData({ ...formData, steps: e.target.value })}
                                 className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none resize-none"
@@ -106,12 +119,24 @@ const ReportPage = () => {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium mb-2">Environment (Browser/OS)</label>
+                            <label htmlFor="bug-environment" className="block text-sm font-medium mb-2">Environment (Browser/OS)</label>
                             <input
                                 type="text"
-                                placeholder="Chrome 120 on Windows 11"
+                                placeholder="E.g., Chrome on Windows 11"
+                                id="bug-environment"
                                 value={formData.environment}
                                 onChange={e => setFormData({ ...formData, environment: e.target.value })}
+                                className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
+                            />
+                        </div>
+
+                        <div>
+                            <label htmlFor="bug-email" className="block text-sm font-medium mb-2">Your email (optional, if you want a reply)</label>
+                            <input
+                                type="email"
+                                id="bug-email"
+                                value={formData.email}
+                                onChange={e => setFormData({ ...formData, email: e.target.value })}
                                 className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
                             />
                         </div>

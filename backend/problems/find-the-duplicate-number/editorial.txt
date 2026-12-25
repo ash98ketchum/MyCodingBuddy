@@ -1,0 +1,17 @@
+Follow the arrows i -> nums[i] from 0. No arrow leads back to 0, so the path ends in a loop, and the loop's entrance is the number that two arrows point to: the duplicate. Floyd's method finds it. Move one pointer by one step and another by two until they meet. Then start again from 0 with one of them, move both by one step, and they meet at the entrance.
+
+**Complexity:** Time O(n), extra memory O(1).
+
+```python
+import json
+nums = json.loads(input())
+slow, fast = nums[0], nums[nums[0]]
+while slow != fast:
+    slow = nums[slow]
+    fast = nums[nums[fast]]
+slow = 0
+while slow != fast:
+    slow = nums[slow]
+    fast = nums[fast]
+print(slow)
+```

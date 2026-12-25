@@ -1,0 +1,2 @@
+All three numbers are positive. Which of the four values must be a + b + c?
+What do you get if you subtract a + b from a + b + c?

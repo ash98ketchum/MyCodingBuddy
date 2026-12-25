@@ -1,93 +1,45 @@
-import { PrismaClient } from '@prisma/client';
-import Groq from 'groq-sdk';
+import { z } from 'zod';
+import prisma from '../../config/database';
+import { GroqService } from '../../services/groq.service';
+import { StudentKPIs } from './studentKPI.service';
 
-const prisma = new PrismaClient();
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const reportSchema = z.object({
+    summary: z.string().min(1).max(2000),
+    strengths: z.array(z.string().max(300)).max(5),
+    weaknesses: z.array(z.string().max(300)).max(5),
+    improvementPlan: z.string().min(1).max(2000),
+    recommendedDiff: z.enum(['EASY', 'MEDIUM', 'HARD'])
+});
+
+const INSTRUCTIONS = `Act as a Senior Placement Coordinator and Technical Evaluator.
+Write an objective performance review of a student from their coding practice statistics. Refer to them as "the student".
+Use these keys:
+- summary (string): one brief paragraph on placement readiness
+- strengths (array of up to 3 strings)
+- weaknesses (array of up to 2 strings)
+- improvementPlan (string): one specific, actionable paragraph
+- recommendedDiff (string): EASY, MEDIUM or HARD`;
 
 export class AIReportService {
-    static async generateStudentReport(studentId: string) {
-        // 1. Fetch pre-aggregated student data to avoid overloading LLM tokens
-        const student: any = await prisma.collegeStudent.findUnique({
-            where: { id: studentId },
-            include: {
-                studentAnalytics: true,
-                aiReport: true
-            }
-        });
-
-        if (!student || !student.studentAnalytics) {
-            throw new Error('Student or Pre-Aggregated Analytics not found');
-        }
-
-        const stats = student.studentAnalytics;
-
-        // 2. Prepare the prompt focusing entirely on the placement performance context
-        const prompt = `
-            Act as a Senior Placement Coordinator and Technical Evaluator.
-            Analyze the following student's competitive programming analytics and generate an objective performance review in strict JSON format.
-
-            Student Name: ${student.name}
-            - Total Problems Solved: ${stats.totalSolved}
-            - Total Attempts: ${stats.totalAttempts}
-            - Attempt Efficiency (AC rate): ${stats.attemptEfficiency.toFixed(1)}%
-            - Average Solve Time: ${stats.avgSolveTime}ms
-            - Difficulty Score Map: ${stats.difficultyScore}
-            - Consistency Rating (Active Days): ${stats.consistencyScore.toFixed(1)}%
-            - Plagiarism Flags Detected: ${stats.plagiarismCount}
-            - Overall Integrity Score: ${stats.integrityScore} / 100
-
-            Produce a JSON object ONLY with these exact keys:
+    static async generateStudentReport(studentId: string, kpis: StudentKPIs) {
+        const generated = await GroqService.completeJson(
+            INSTRUCTIONS,
             {
-                "summary": "1 brief paragraph summarizing their placement readiness",
-                "strengths": ["string", "string", "string"],
-                "weaknesses": ["string", "string"],
-                "improvementPlan": "1 specific actionable paragraph",
-                "recommendedDiff": "EASY, MEDIUM, or HARD",
-                "integrityContext": "1 sentence evaluating their code integrity based on flags"
-            }
-        `;
+                problemsSolved: kpis.totalSolved,
+                totalAttempts: kpis.totalAttempts,
+                acceptedSubmissionsPercent: Math.round(kpis.attemptEfficiency),
+                averageExecutionTimeMs: kpis.avgExecutionTime,
+                difficultyPoints: kpis.difficultyScore,
+                activeDaysLast30Percent: Math.round(kpis.consistencyScore)
+            },
+            reportSchema
+        );
+        const report = { ...generated, integrityContext: 'Not tracked' };
 
-        try {
-            // 3. Call Groq
-            const completion = await groq.chat.completions.create({
-                messages: [{ role: 'user', content: prompt }],
-                model: 'llama3-8b-8192',
-                temperature: 0.2, // Low temp for analytical consistency
-                response_format: { type: 'json_object' }
-            });
-
-            const content = completion.choices[0]?.message?.content;
-            if (!content) throw new Error("No completion received from Groq");
-
-            const reportData = JSON.parse(content);
-
-            // 4. Save to DB
-            const savedReport = await prisma.aIStudentReport.upsert({
-                where: { studentId },
-                create: {
-                    studentId,
-                    summary: reportData.summary,
-                    strengths: reportData.strengths,
-                    weaknesses: reportData.weaknesses,
-                    improvementPlan: reportData.improvementPlan,
-                    recommendedDiff: reportData.recommendedDiff,
-                    integrityContext: reportData.integrityContext
-                },
-                update: {
-                    summary: reportData.summary,
-                    strengths: reportData.strengths,
-                    weaknesses: reportData.weaknesses,
-                    improvementPlan: reportData.improvementPlan,
-                    recommendedDiff: reportData.recommendedDiff,
-                    integrityContext: reportData.integrityContext,
-                    generatedAt: new Date()
-                }
-            });
-
-            return savedReport;
-        } catch (error) {
-            console.error('Groq Generation Failed:', error);
-            throw error;
-        }
+        return prisma.aIStudentReport.upsert({
+            where: { studentId },
+            create: { studentId, ...report } as any,
+            update: { ...report, generatedAt: new Date() }
+        });
     }
 }

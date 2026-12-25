@@ -1,0 +1,2 @@
+Fix the day you sell. Which earlier day would you like to have bought on?
+You only need one number from the past: the lowest price so far.

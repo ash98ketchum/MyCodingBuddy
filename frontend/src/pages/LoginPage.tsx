@@ -1,8 +1,10 @@
 // frontend/src/pages/LoginPage.tsx
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store';
 import api from '@/services/api';
+import { API_URL } from '@/services/config';
+import { getReturnPath } from '@/services/returnTo';
 import toast from 'react-hot-toast';
 import { Code2, Mail, Lock, ArrowRight, UserCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -10,6 +12,7 @@ import { Button, Input } from '../components/ui';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const signInRequired = useLocation().state?.signInRequired;
   const { setAuth, loginAsGuest } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -19,8 +22,8 @@ export const LoginPage: React.FC = () => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
   const handleOAuth = (provider: 'google' | 'github') => {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-    window.location.href = `${apiUrl}/auth/${provider}`;
+    sessionStorage.setItem('oauth_started', provider);
+    window.location.href = `${API_URL}/auth/${provider}`;
   };
 
   const validateForm = () => {
@@ -34,8 +37,6 @@ export const LoginPage: React.FC = () => {
 
     if (!formData.password) {
       newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
     }
 
     setErrors(newErrors);
@@ -55,9 +56,10 @@ export const LoginPage: React.FC = () => {
       const response = await api.login(formData);
       setAuth(response.data.user, response.data.token);
       toast.success('Welcome back! 🎉');
-      navigate('/');
-    } catch (error) {
-      toast.error('Invalid email or password');
+      navigate(getReturnPath(), { replace: true });
+    } catch (error: any) {
+      if (error.response?.status === 401) setErrors({ password: 'Invalid email or password' });
+      else if (!error.response) toast.error('Could not reach the server. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -66,7 +68,7 @@ export const LoginPage: React.FC = () => {
   const handleGuestLogin = () => {
     loginAsGuest();
     toast.success('Browsing as Guest 👋');
-    navigate('/');
+    navigate(getReturnPath(), { replace: true });
   };
 
   return (
@@ -83,7 +85,7 @@ export const LoginPage: React.FC = () => {
             <Code2 className="text-accent group-hover:scale-110 transition-transform" size={40} />
             <h1 className="text-3xl font-bold gradient-text">CodingBuddy</h1>
           </Link>
-          <p className="text-text-secondary">Welcome back! Sign in to continue your journey</p>
+          <p className="text-text-secondary">{signInRequired ? 'Sign in to open that page' : 'Welcome back! Sign in to continue your journey'}</p>
         </div>
 
         {/* Login Card */}
@@ -104,7 +106,7 @@ export const LoginPage: React.FC = () => {
             placeholder="you@example.com"
             leftIcon={<Mail size={18} />}
             value={formData.email}
-            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setErrors({}); }}
             error={errors.email}
           />
 
@@ -114,18 +116,14 @@ export const LoginPage: React.FC = () => {
             placeholder="Enter your password"
             leftIcon={<Lock size={18} />}
             value={formData.password}
-            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            onChange={(e) => { setFormData({ ...formData, password: e.target.value }); setErrors({ ...errors, password: undefined }); }}
             error={errors.password}
           />
 
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" className="rounded border-gray-300 text-accent focus:ring-accent" />
-              <span className="text-text-secondary">Remember me</span>
-            </label>
-            <a href="#" className="text-accent hover:text-accent-600 font-medium">
+          <div className="flex justify-end text-sm">
+            <Link to="/forgot-password" className="text-accent hover:text-accent-600 font-medium">
               Forgot password?
-            </a>
+            </Link>
           </div>
 
           <Button type="submit" size="lg" className="w-full" loading={loading}>
@@ -155,7 +153,7 @@ export const LoginPage: React.FC = () => {
           >
             <UserCheck size={18} className="group-hover:scale-110 transition-transform" />
             Continue as Guest
-            <span className="text-[10px] font-normal text-text-tertiary ml-1">(Recruiter Preview)</span>
+            <span className="text-[10px] font-normal text-text-tertiary ml-1">(look around without an account)</span>
           </button>
 
           <div className="relative">
@@ -196,9 +194,9 @@ export const LoginPage: React.FC = () => {
 
         <p className="text-center text-xs text-text-tertiary mt-8">
           By signing in, you agree to our{' '}
-          <a href="#" className="text-accent hover:underline">Terms of Service</a>
+          <Link to="/terms" className="text-accent hover:underline">Terms of Service</Link>
           {' '}and{' '}
-          <a href="#" className="text-accent hover:underline">Privacy Policy</a>
+          <Link to="/privacy" className="text-accent hover:underline">Privacy Policy</Link>
         </p>
       </motion.div>
     </div>

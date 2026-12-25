@@ -1,0 +1,2 @@
+Both questions ask for the sum of a range. Which technique answers that quickly?
+Prepare prefix sums twice: once in the given order, once sorted.

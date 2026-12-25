@@ -1,0 +1,8 @@
+A power of two is positive and has exactly one 1 bit. `n & (n - 1)` removes the lowest 1 bit, so the result is 0 only if there was just one.
+
+**Complexity:** Time O(1).
+
+```python
+n = int(input())
+print('true' if n > 0 and n & (n - 1) == 0 else 'false')
+```

@@ -1,8 +1,9 @@
 // frontend/src/pages/AdminDashboard.tsx
 import React, { useEffect, useState } from 'react';
-import api from '@/services/api';
+import adminApi from '@/services/adminAuthApi';
+import { Button } from '@/components/ui';
 import { DashboardStats } from '@/types';
-import { Users, FileCode, Trophy, DollarSign, School, Activity, ShieldCheck, Mail } from 'lucide-react';
+import { Users, FileCode, Trophy, DollarSign, School, Activity, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface DashboardData {
@@ -14,23 +15,33 @@ interface DashboardData {
 
 const AdminDashboard = () => {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadStats();
   }, []);
 
   const loadStats = async () => {
+    setFailed(false);
     try {
-      const response = await api.getDashboardStats();
+      const response = await adminApi.getDashboardStats();
       setData(response.data);
-    } catch (error) {
-      console.error('Failed to load stats');
+    } catch {
+      setFailed(true);
     }
   };
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
       <h1 className="text-3xl font-bold mb-8">Admin Dashboard</h1>
+
+      {!data && !failed && <p className="text-gray-500">Loading...</p>}
+      {failed && (
+        <div className="card p-8 text-center">
+          <p className="mb-4 text-gray-600">Could not load the dashboard.</p>
+          <Button onClick={loadStats}>Try again</Button>
+        </div>
+      )}
 
       {data && (
         <div className="space-y-8">
@@ -154,7 +165,7 @@ const AdminDashboard = () => {
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="card p-6">
             <div className="flex items-center gap-2 mb-6 border-b border-gray-100 pb-4">
               <Activity className="text-green-600" />
-              <h2 className="text-xl font-bold">Live Activity Feed</h2>
+              <h2 className="text-xl font-bold">Recent Submissions</h2>
             </div>
             <div className="space-y-4">
               {data.recentSubmissions?.map(sub => (

@@ -1,0 +1,2 @@
+Where does the next non-zero number belong?
+Keep one position for writing and one for reading.

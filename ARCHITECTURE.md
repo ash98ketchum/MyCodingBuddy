@@ -197,7 +197,6 @@ classDiagram
     class JudgeService {
         +addSubmissionToQueue(jobData)
         +submissionQueue: Queue
-        +resultCheckQueue: Queue
     }
 
     class JudgeWorker {

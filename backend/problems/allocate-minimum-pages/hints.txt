@@ -1,0 +1,2 @@
+Fix a page limit per student. How many students do you need if nobody may exceed it?
+A higher limit never needs more students, so you can search for the limit with a binary search.

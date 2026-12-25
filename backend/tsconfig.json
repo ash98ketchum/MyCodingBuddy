@@ -29,8 +29,6 @@
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "src/services/report.service.ts",
-    "src/worker/processors/report.processor.ts"
+    "dist"
   ]
 }

@@ -10,9 +10,10 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:password@postgres:5432/codingbuddy?schema=public
       REDIS_URL: redis://redis:6379
-      USE_MOCK_QUEUE: "false"
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret}
       # In full-Docker mode reach Judge0 via container name
       JUDGE0_URL: http://judge0-server:2358
+      WORKER_IN_PROCESS: "false"
     depends_on:
       - postgres
       - redis
@@ -32,7 +33,7 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:password@postgres:5432/codingbuddy?schema=public
       REDIS_URL: redis://redis:6379
-      USE_MOCK_QUEUE: "false"
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret}
       # In full-Docker mode reach Judge0 via container name
       JUDGE0_URL: http://judge0-server:2358
     depends_on:

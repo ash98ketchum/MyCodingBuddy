@@ -1,0 +1,12 @@
+After sorting, a gap between neighbours needs a radius of half its length. The start needs the distance to the first lantern and the end the distance to the last one. The answer is the largest of these.
+
+**Complexity:** Time O(n log n).
+
+```python
+n, l = map(int, input().split())
+a = sorted(map(int, input().split()))
+d = max(a[0], l - a[-1])
+for x, y in zip(a, a[1:]):
+    d = max(d, (y - x) / 2)
+print(f'{d:.10f}')
+```

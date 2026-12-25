@@ -1,0 +1,9 @@
+Before the k-th good number there are (k - 1) // (n - 1) complete blocks, and each of them skips one number. So the answer is k + (k - 1) // (n - 1).
+
+**Complexity:** Time O(1) per test case.
+
+```python
+for _ in range(int(input())):
+    n, k = map(int, input().split())
+    print(k + (k - 1) // (n - 1))
+```

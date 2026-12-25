@@ -63,7 +63,7 @@ backend/
     │   ├── jwt.ts                 # JWT token utilities
     │   └── password.ts            # Password hashing utilities
     │
-    └── worker/                    # Background job processing
+    └── workers/                   # Background job processing
         ├── executor.ts            # Code execution engine
         └── index.ts               # Worker main file
 ```

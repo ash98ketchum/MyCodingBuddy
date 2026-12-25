@@ -1,0 +1,2 @@
+Numbers can be negative, so a sliding window does not work. What about prefix sums?
+If the sum so far is s, which earlier prefix sum leaves exactly k?

@@ -1,8 +1,9 @@
 // frontend/src/pages/Support/FeatureRequestPage.tsx
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Lightbulb, ThumbsUp, Plus } from 'lucide-react';
+import { Lightbulb, Plus } from 'lucide-react';
 import { Button } from '@/components/ui';
+import api from '@/services/api';
 import toast from 'react-hot-toast';
 
 const FeatureRequestPage = () => {
@@ -12,10 +13,15 @@ const FeatureRequestPage = () => {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        toast.success('Feature request submitted! Thanks for the idea.');
-        setRequest('');
-        setLoading(false);
+        try {
+            await api.sendSupportRequest('feature-request', { request });
+            toast.success('Feature request sent. Thanks for the idea!');
+            setRequest('');
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || 'Could not reach the server. Your text is still here, please try again.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -39,12 +45,13 @@ const FeatureRequestPage = () => {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1 }}
-                    className="card p-8 mb-12"
+                    className="card p-8"
                 >
-                    <form onSubmit={handleSubmit} className="flex gap-4">
+                    <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-4">
                         <input
                             type="text"
                             required
+                            aria-label="Your idea"
                             placeholder="I wish CodingBuddy had..."
                             value={request}
                             onChange={e => setRequest(e.target.value)}
@@ -60,30 +67,6 @@ const FeatureRequestPage = () => {
                         </Button>
                     </form>
                 </motion.div>
-
-                <div className="space-y-4">
-                    <h3 className="font-bold text-lg mb-6">Popular Requests</h3>
-                    {[
-                        { title: "Dark mode for code editor", votes: 156 },
-                        { title: "Mobile app for iOS and Android", votes: 142 },
-                        { title: "Weekly coding contests", votes: 98 },
-                        { title: "Integration with GitHub", votes: 87 }
-                    ].map((item, index) => (
-                        <motion.div
-                            key={index}
-                            initial={{ opacity: 0, x: -20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: 0.2 + (index * 0.1) }}
-                            className="card p-4 flex items-center justify-between group hover:border-accent transition-colors cursor-pointer"
-                        >
-                            <span className="font-medium">{item.title}</span>
-                            <div className="flex items-center gap-2 text-text-secondary group-hover:text-accent">
-                                <ThumbsUp size={16} />
-                                <span>{item.votes}</span>
-                            </div>
-                        </motion.div>
-                    ))}
-                </div>
             </div>
         </div>
     );

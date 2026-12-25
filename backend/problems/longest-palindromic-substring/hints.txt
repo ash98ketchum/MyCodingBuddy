@@ -1,0 +1,2 @@
+Every palindrome has a middle. How can you find the longest one around a given middle?
+The middle can be a character, or the gap between two characters.

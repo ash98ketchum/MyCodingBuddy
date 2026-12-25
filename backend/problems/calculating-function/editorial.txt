@@ -1,0 +1,8 @@
+Every pair of neighbouring terms adds 1. If n is even there are n / 2 pairs, so the answer is n / 2. If n is odd, the last term -n has no partner: the answer is (n - 1) / 2 - n.
+
+**Complexity:** Time O(1).
+
+```python
+n = int(input())
+print(n // 2 if n % 2 == 0 else n // 2 - n)
+```

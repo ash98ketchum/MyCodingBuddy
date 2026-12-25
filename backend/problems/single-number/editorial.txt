@@ -1,0 +1,12 @@
+Combine all numbers with XOR. The order does not matter, every pair becomes 0, and only the single number is left.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+result = 0
+for x in nums:
+    result ^= x
+print(result)
+```

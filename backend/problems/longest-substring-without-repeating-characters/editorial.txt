@@ -1,0 +1,16 @@
+Go through the string and remember the last position of each character. If the current character already occurs in the window, move the left end just past that earlier position. The left end never moves back. The longest window is the answer. Spaces count as characters, so do not strip them from the input.
+
+**Complexity:** Time O(n).
+
+```python
+import sys
+s = sys.stdin.readline().rstrip('\r\n')
+last = {}
+left = best = 0
+for i, c in enumerate(s):
+    if last.get(c, -1) >= left:
+        left = last[c] + 1
+    last[c] = i
+    best = max(best, i - left + 1)
+print(best)
+```

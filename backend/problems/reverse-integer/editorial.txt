@@ -1,0 +1,17 @@
+Take digits from the end of the number and append them to the result with result * 10 + digit. Before each step, check whether the new value would pass the limit; if so, the answer is 0. That way no value ever needs more than 32 bits. Work with the absolute value and put the sign back at the end. The negative side has one more number, -2^31, but no 32-bit number reversed gives it, so one limit is enough.
+
+**Complexity:** Time O(number of digits).
+
+```python
+x = int(input())
+limit = 2 ** 31 - 1
+rest, result = abs(x), 0
+while rest:
+    digit = rest % 10
+    rest //= 10
+    if result > (limit - digit) // 10:
+        result = 0
+        break
+    result = result * 10 + digit
+print(-result if x < 0 else result)
+```

@@ -1,5 +1,4 @@
 // frontend/src/pages/Legal/TermsPage.tsx
-import React from 'react';
 import { motion } from 'framer-motion';
 
 const TermsPage = () => {
@@ -12,9 +11,6 @@ const TermsPage = () => {
                 >
                     <h1 className="text-4xl font-bold mb-8">Terms of Service</h1>
                     <div className="prose prose-lg dark:prose-invert max-w-none">
-                        <p className="lead">
-                            Last updated: {new Date().toLocaleDateString()}
-                        </p>
 
                         <h3>1. Acceptance of Terms</h3>
                         <p>
@@ -39,13 +35,13 @@ const TermsPage = () => {
                         <h3>5. Code of Conduct</h3>
                         <p>
                             You agree specifically not to:
-                            <ul>
+                        </p>
+                        <ul>
                                 <li>Use the service for any illegal purpose</li>
                                 <li>Submit malicious code or attempt to exploit the platform</li>
                                 <li>Harass, abuse, or harm other users</li>
                                 <li>Share solutions during active contests</li>
                             </ul>
-                        </p>
 
                         <h3>6. Termination</h3>
                         <p>

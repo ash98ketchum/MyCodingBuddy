@@ -1,78 +1,81 @@
 // frontend/src/pages/DiscussionDetailPage.tsx
-import { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Discussion, Comment } from '@/types';
+import { FormattedText, FormattingHint } from '@/components/FormattedText';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
+import { Discussion } from '@/types';
 import api from '@/services/api';
+import { usePageTitle } from '@/services/pageTitle';
+import { parseTags } from '@/services/tags';
+import { UserLink } from '../components/UserLink';
+import CreateDiscussionModal from '../components/CreateDiscussionModal';
 import { useAuthStore } from '@/store';
-import { ArrowLeft, ThumbsUp, ThumbsDown, MessageCircle, Pin, Lock, Edit, Trash2 } from 'lucide-react';
+import { ArrowLeft, ThumbsUp, ThumbsDown, MessageCircle, Pin, Lock, Pencil, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Badge, Button, Skeleton } from '../components/ui';
 import CommentThread from '../components/CommentThread';
 import toast from 'react-hot-toast';
+import { ConfirmEmailPrompt } from '@/components/ConfirmEmailPrompt';
 
 const DiscussionDetailPage = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const { user } = useAuthStore();
+    const { user, isGuest, isAuthenticated } = useAuthStore();
+    const signedOut = isGuest || !isAuthenticated;
     const [discussion, setDiscussion] = useState<Discussion | null>(null);
     const [loading, setLoading] = useState(true);
+    const [lockedReason, setLockedReason] = useState<string | null>(null);
     const [commentContent, setCommentContent] = useState('');
     const [submittingComment, setSubmittingComment] = useState(false);
     const [userVote, setUserVote] = useState<'UP' | 'DOWN' | null>(null);
-    const viewIncrementedRef = useRef(false); // Track if view was already incremented
+    const [voting, setVoting] = useState(false);
 
-    useEffect(() => {
-        if (id) {
-            // Reset ref when ID changes
-            viewIncrementedRef.current = false;
-            loadDiscussion();
-        }
-    }, [id]);
+    const [editing, setEditing] = useState(false);
+    const { hash } = useLocation();
+    usePageTitle(discussion?.title);
 
-    const loadDiscussion = async () => {
+    const loadDiscussion = useCallback(async () => {
         try {
-            setLoading(true);
             const response = await api.getDiscussionById(id!);
             setDiscussion(response.data.discussion);
-            // Mark as incremented after first successful load
-            viewIncrementedRef.current = true;
-        } catch (error) {
-            console.error('Failed to load discussion:', error);
-            toast.error('Failed to load discussion');
+            setUserVote(response.data.discussion.userVote);
+        } catch (error: any) {
+            // The API client already shows why, except for a missing discussion
+            if (error.response?.status === 403) setLockedReason(error.response.data.message);
         } finally {
             setLoading(false);
         }
-    };
+    }, [id]);
+
+    // A notification links to one comment, which may be newer than the comments already shown
+    useEffect(() => {
+        setLoading(true);
+        loadDiscussion();
+    }, [loadDiscussion, hash]);
+
+    useEffect(() => {
+        if (!loading && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
+    }, [loading, hash]);
 
     const handleVote = async (type: 'UP' | 'DOWN') => {
-        if (!discussion) return;
+        if (!discussion || voting) return;
+        if (signedOut) {
+            toast('Sign in to vote');
+            return;
+        }
 
+        setVoting(true);
         try {
-            if (userVote === type) {
-                // Remove vote
-                await api.removeVote({ discussionId: discussion.id });
-                setUserVote(null);
-                setDiscussion({
-                    ...discussion,
-                    upvotes: type === 'UP' ? discussion.upvotes - 1 : discussion.upvotes,
-                    downvotes: type === 'DOWN' ? discussion.downvotes - 1 : discussion.downvotes,
-                });
-            } else {
-                // Add or change vote
-                await api.vote({ type, discussionId: discussion.id });
-                setDiscussion({
-                    ...discussion,
-                    upvotes: type === 'UP'
-                        ? discussion.upvotes + (userVote === 'DOWN' ? 1 : 1)
-                        : discussion.upvotes - (userVote === 'UP' ? 1 : 0),
-                    downvotes: type === 'DOWN'
-                        ? discussion.downvotes + (userVote === 'UP' ? 1 : 1)
-                        : discussion.downvotes - (userVote === 'DOWN' ? 1 : 0),
-                });
-                setUserVote(type);
-            }
+            const target = { discussionId: discussion.id };
+            const response: any = userVote === type
+                ? await api.removeVote(target)
+                : await api.vote({ type, ...target });
+            const { upvotes, downvotes, userVote: newVote } = response.data;
+            setDiscussion((current) => current && { ...current, upvotes, downvotes });
+            setUserVote(newVote);
         } catch (error) {
             console.error('Failed to vote:', error);
+        } finally {
+            setVoting(false);
         }
     };
 
@@ -93,6 +96,18 @@ const DiscussionDetailPage = () => {
             console.error('Failed to post comment:', error);
         } finally {
             setSubmittingComment(false);
+        }
+    };
+
+    const handleEdit = async (data: { title: string; content: string; tags: string }) => {
+        if (!discussion) return;
+        try {
+            await api.updateDiscussion(discussion.id, { title: data.title, content: data.content, tags: data.tags });
+            setEditing(false);
+            await loadDiscussion();
+            toast.success('Discussion updated');
+        } catch {
+            // the API client already shows the reason
         }
     };
 
@@ -131,8 +146,8 @@ const DiscussionDetailPage = () => {
             <div className="min-h-screen bg-background py-8">
                 <div className="container-custom max-w-4xl">
                     <div className="card p-12 text-center">
-                        <h2 className="text-2xl font-bold mb-2">Discussion Not Found</h2>
-                        <p className="text-text-secondary mb-4">This discussion may have been deleted or doesn't exist.</p>
+                        <h2 className="text-2xl font-bold mb-2">{lockedReason ? 'Closed during the contest' : 'Discussion Not Found'}</h2>
+                        <p className="text-text-secondary mb-4">{lockedReason ?? "This discussion may have been deleted or doesn't exist."}</p>
                         <Button onClick={() => navigate('/discuss')} icon={<ArrowLeft size={18} />}>
                             Back to Discussions
                         </Button>
@@ -142,7 +157,9 @@ const DiscussionDetailPage = () => {
         );
     }
 
+    const commentCount = discussion._count?.comments ?? 0;
     const isAuthor = user?.id === discussion.userId;
+    const tags = parseTags(discussion.tags);
     const canDelete = isAuthor || user?.role === 'ADMIN';
 
     return (
@@ -175,7 +192,11 @@ const DiscussionDetailPage = () => {
                         <div className="flex flex-col items-center gap-2">
                             <button
                                 onClick={() => handleVote('UP')}
-                                className={`p-2 rounded-lg transition-colors ${userVote === 'UP'
+                                disabled={isAuthor}
+                                title={isAuthor ? "You can't vote on your own post" : undefined}
+                                aria-label="Upvote"
+                                aria-pressed={userVote === 'UP'}
+                                className={`p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${userVote === 'UP'
                                     ? 'bg-accent text-white'
                                     : 'hover:bg-gray-100 dark:hover:bg-dark-800 text-gray-600'
                                     }`}
@@ -187,7 +208,11 @@ const DiscussionDetailPage = () => {
                             </span>
                             <button
                                 onClick={() => handleVote('DOWN')}
-                                className={`p-2 rounded-lg transition-colors ${userVote === 'DOWN'
+                                disabled={isAuthor}
+                                title={isAuthor ? "You can't vote on your own post" : undefined}
+                                aria-label="Downvote"
+                                aria-pressed={userVote === 'DOWN'}
+                                className={`p-2 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${userVote === 'DOWN'
                                     ? 'bg-error text-white'
                                     : 'hover:bg-gray-100 dark:hover:bg-dark-800 text-gray-600'
                                     }`}
@@ -197,7 +222,7 @@ const DiscussionDetailPage = () => {
                         </div>
 
                         {/* Content */}
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-4 mb-3">
                                 <h1 className="text-3xl font-bold">
                                     {discussion.isPinned && <Pin size={20} className="inline mr-2 text-accent" />}
@@ -206,10 +231,21 @@ const DiscussionDetailPage = () => {
                                 </h1>
                                 {canDelete && (
                                     <div className="flex gap-2">
+                                        {isAuthor && (
+                                            <button
+                                                onClick={() => setEditing(true)}
+                                                className="p-2 text-text-secondary hover:text-accent hover:bg-gray-100 rounded-lg transition-colors"
+                                                title="Edit discussion"
+                                                aria-label="Edit discussion"
+                                            >
+                                                <Pencil size={18} />
+                                            </button>
+                                        )}
                                         <button
                                             onClick={handleDeleteDiscussion}
                                             className="p-2 text-error hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                                             title="Delete discussion"
+                                            aria-label="Delete discussion"
                                         >
                                             <Trash2 size={18} />
                                         </button>
@@ -223,7 +259,7 @@ const DiscussionDetailPage = () => {
                                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-accent to-secondary flex items-center justify-center text-white font-medium">
                                         {discussion.user.username?.charAt(0).toUpperCase()}
                                     </div>
-                                    <span className="font-medium">{discussion.user.username}</span>
+                                    <UserLink username={discussion.user.username} className="font-medium" />
                                     {discussion.user.rating && (
                                         <span className="text-xs text-accent font-medium">
                                             {discussion.user.rating}
@@ -233,15 +269,15 @@ const DiscussionDetailPage = () => {
                                 <span>•</span>
                                 <span>{formatTime(discussion.createdAt)}</span>
                                 <span>•</span>
-                                <span>{discussion.viewCount} views</span>
+                                <span>{discussion.viewCount} {discussion.viewCount === 1 ? 'view' : 'views'}</span>
                             </div>
 
                             {/* Tags */}
-                            {discussion.tags && (
+                            {tags.length > 0 && (
                                 <div className="flex gap-2 flex-wrap mb-4">
-                                    {discussion.tags.split(',').filter(Boolean).map((tag) => (
-                                        <Badge key={tag.trim()} variant="tag">
-                                            {tag.trim()}
+                                    {tags.map((tag) => (
+                                        <Badge key={tag} variant="tag">
+                                            {tag}
                                         </Badge>
                                     ))}
                                 </div>
@@ -261,14 +297,23 @@ const DiscussionDetailPage = () => {
 
                             {/* Content */}
                             <div className="prose prose-lg max-w-none">
-                                <p className="whitespace-pre-wrap">{discussion.content}</p>
+                                <FormattedText text={discussion.content} />
                             </div>
                         </div>
                     </div>
                 </motion.div>
 
                 {/* Comment form */}
-                {!discussion.isClosed && (
+                {!discussion.isClosed && signedOut && (
+                    <div className="card p-6 mb-6 text-center">
+                        <p className="text-text-secondary mb-4">Sign in to join this discussion.</p>
+                        <Link to="/login" className="btn btn-primary">Sign in</Link>
+                    </div>
+                )}
+                {!discussion.isClosed && !signedOut && user?.needsEmailVerification && (
+                    <div className="mb-6"><ConfirmEmailPrompt action="post a comment" /></div>
+                )}
+                {!discussion.isClosed && !signedOut && !user?.needsEmailVerification && (
                     <motion.div
                         className="card p-6 mb-6"
                         initial={{ opacity: 0, y: 20 }}
@@ -282,12 +327,14 @@ const DiscussionDetailPage = () => {
                         <form onSubmit={handleSubmitComment}>
                             <textarea
                                 rows={4}
+                                maxLength={5000}
                                 placeholder="Share your thoughts..."
                                 value={commentContent}
                                 onChange={(e) => setCommentContent(e.target.value)}
-                                className="w-full px-4 py-3 rounded-lg border-2 border-gray-200 focus:border-accent focus:outline-none transition-colors resize-none mb-3"
+                                className="w-full px-4 py-3 rounded-lg border-2 border-gray-200 focus:border-accent focus:outline-none transition-colors resize-none"
                             />
-                            <div className="flex justify-end">
+                            <FormattingHint />
+                            <div className="flex justify-end mt-3">
                                 <Button
                                     type="submit"
                                     disabled={!commentContent.trim() || submittingComment}
@@ -306,12 +353,13 @@ const DiscussionDetailPage = () => {
                     transition={{ delay: 0.2 }}
                 >
                     <h3 className="text-xl font-bold mb-4">
-                        {discussion.comments?.length || 0} Comments
+                        {commentCount} {commentCount === 1 ? 'Comment' : 'Comments'}
                     </h3>
                     {discussion.comments && discussion.comments.length > 0 ? (
                         <CommentThread
-                            comments={discussion.comments.filter(c => !c.parentId)}
+                            comments={discussion.comments}
                             discussionAuthorId={discussion.userId}
+                            isClosed={discussion.isClosed}
                             onReload={loadDiscussion}
                         />
                     ) : (
@@ -322,6 +370,10 @@ const DiscussionDetailPage = () => {
                     )}
                 </motion.div>
             </div>
+
+            {editing && (
+                <CreateDiscussionModal editing={discussion} onClose={() => setEditing(false)} onSubmit={handleEdit} />
+            )}
         </div>
     );
 };

@@ -1,0 +1,15 @@
+Go through the string and store where 1, 2 and 3 were last seen. The shortest substring ending at i starts at the smallest of these three positions. Take the best length once all three have appeared.
+
+**Complexity:** Time O(length of s).
+
+```python
+for _ in range(int(input())):
+    last = {'1': -1, '2': -1, '3': -1}
+    best = 0
+    for i, c in enumerate(input().strip()):
+        last[c] = i
+        first = min(last.values())
+        if first >= 0 and (best == 0 or i - first + 1 < best):
+            best = i - first + 1
+    print(best)
+```

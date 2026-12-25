@@ -1,0 +1,2 @@
+Every question is about a suffix. In which direction can you reuse the previous answer?
+Go from right to left and remember what you have seen.

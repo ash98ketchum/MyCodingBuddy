@@ -1,0 +1,2 @@
+A zero at the end comes from a factor 10 = 2 * 5. Which of the two is rarer in n!?
+25 contains the factor 5 twice.

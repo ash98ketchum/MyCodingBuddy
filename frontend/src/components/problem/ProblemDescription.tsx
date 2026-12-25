@@ -1,9 +1,15 @@
 // frontend/src/components/problem/ProblemDescription.tsx
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Clock, Database, Tag, BookOpen } from 'lucide-react';
 import { Problem } from '@/types';
+import { MathText } from './MathText';
 
-interface Props { problem: Problem; }
+interface Props {
+    problem: Problem;
+    /** Topics open the filtered problem list. Off in contests, where that would leave the contest. */
+    linkTopics?: boolean;
+}
 
 const DIFFICULTY_STYLES = {
     EASY: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/30',
@@ -20,10 +26,10 @@ const ExampleBlock: React.FC<{ label: string; value: string; color?: string }> =
     </div>
 );
 
-export const ProblemDescription: React.FC<Props> = ({ problem }) => {
+export const ProblemDescription: React.FC<Props> = ({ problem, linkTopics = false }) => {
     const acceptanceRate = problem.submissionCount > 0
         ? ((problem.acceptedCount / problem.submissionCount) * 100).toFixed(1)
-        : '0.0';
+        : null;
 
     return (
         <div className="space-y-6 pb-10">
@@ -34,8 +40,8 @@ export const ProblemDescription: React.FC<Props> = ({ problem }) => {
                     <span className={`px-3 py-0.5 rounded-full text-xs font-bold border ${DIFFICULTY_STYLES[problem.difficulty]}`}>
                         {problem.difficulty}
                     </span>
-                    <span className="text-xs text-gray-500">Acceptance: <span className="text-gray-300">{acceptanceRate}%</span></span>
-                    <span className="text-xs text-gray-500">{problem.submissionCount.toLocaleString()} submissions</span>
+                    {acceptanceRate && <span className="text-xs text-gray-500">Acceptance: <span className="text-gray-300">{acceptanceRate}%</span></span>}
+                    <span className="text-xs text-gray-500">{problem.submissionCount.toLocaleString()} {problem.submissionCount === 1 ? 'submission' : 'submissions'}</span>
                 </div>
             </div>
 
@@ -45,7 +51,9 @@ export const ProblemDescription: React.FC<Props> = ({ problem }) => {
                     {problem.tags.map((tag) => (
                         <span key={tag} className="flex items-center gap-1 px-2.5 py-1 bg-[#1E2229] border border-[#2B303B] rounded-full text-xs text-gray-400">
                             <Tag size={10} />
-                            {tag}
+                            {linkTopics
+                                ? <Link to={`/problems?topic=${encodeURIComponent(tag)}`} className="hover:text-[#FFB22C]">{tag}</Link>
+                                : tag}
                         </span>
                     ))}
                 </div>
@@ -57,7 +65,12 @@ export const ProblemDescription: React.FC<Props> = ({ problem }) => {
                     <BookOpen size={15} className="text-gray-500" />
                     <span className="text-xs font-semibold uppercase tracking-widest text-gray-500">Problem</span>
                 </div>
-                <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">{problem.description}</div>
+                <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap"><MathText text={problem.description} /></div>
+            </div>
+
+            <div className="rounded-lg border border-[#2B303B] bg-[#1a1d23] px-4 py-3 text-xs text-gray-400 leading-relaxed">
+                Write a full program that reads the input from stdin and prints only the answer, in the same format as the example.
+                {/^\s*\[/.test(problem.sampleInput) && ' Lists arrive as one line of text such as [1,2,3], so split them into numbers first.'}
             </div>
 
             {/* Example */}
@@ -73,7 +86,7 @@ export const ProblemDescription: React.FC<Props> = ({ problem }) => {
             {problem.explanation && (
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">Explanation</p>
-                    <p className="text-gray-300 text-sm leading-relaxed">{problem.explanation}</p>
+                    <p className="text-gray-300 text-sm leading-relaxed"><MathText text={problem.explanation} /></p>
                 </div>
             )}
 
@@ -82,7 +95,7 @@ export const ProblemDescription: React.FC<Props> = ({ problem }) => {
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">Constraints</p>
                     <div className="bg-[#1a1d23] border border-[#2B303B] rounded-lg px-4 py-3">
-                        <pre className="text-sm text-gray-300 font-mono whitespace-pre-wrap leading-relaxed">{problem.constraints}</pre>
+                        <pre className="text-sm text-gray-300 font-mono whitespace-pre-wrap leading-relaxed"><MathText text={problem.constraints} /></pre>
                     </div>
                 </div>
             )}

@@ -12,6 +12,6 @@
 [[[CASE_SEPARATOR]]]
 [0,0,0,0,0,0,0,0,0,0,1]
 [[[CASE_SEPARATOR]]]
-[7,9,1,4,5]
+[7,9,1,4,6]
 [[[CASE_SEPARATOR]]]
 [0,0,1]

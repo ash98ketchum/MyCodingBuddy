@@ -1,0 +1,31 @@
+Sort the stalls. For a fixed distance d, put the first cow in the first stall and every next cow in the first stall at least d further on. If all C cows find a place, d is possible. Possible distances are followed only by impossible ones, so search for the largest possible d with a binary search.
+
+**Complexity:** Time O(N log N + N log(largest position)) per test case.
+
+```python
+import sys
+from bisect import bisect_left
+data = list(map(int, sys.stdin.read().split()))
+pos = 1
+
+def fits(stalls, cows, d):
+    i = 0
+    for _ in range(cows - 1):
+        i = bisect_left(stalls, stalls[i] + d, i)
+        if i == len(stalls):
+            return False
+    return True
+
+for _ in range(data[0]):
+    n, cows = data[pos], data[pos + 1]
+    stalls = sorted(data[pos + 2:pos + 2 + n])
+    pos += 2 + n
+    low, high = 0, (stalls[-1] - stalls[0]) // (cows - 1)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(stalls, cows, mid):
+            low = mid
+        else:
+            high = mid - 1
+    print(low)
+```

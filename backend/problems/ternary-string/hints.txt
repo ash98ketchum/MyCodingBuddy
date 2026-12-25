@@ -1,0 +1,2 @@
+Fix the right end. How far left must the substring reach to contain all three characters?
+Remember the last position of each character.

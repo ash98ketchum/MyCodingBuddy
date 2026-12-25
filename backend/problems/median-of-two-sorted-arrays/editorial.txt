@@ -1,0 +1,26 @@
+Take i numbers from the shorter array a and half - i from b as the left half. The split is right if a[i - 1] <= b[j] and b[j - 1] <= a[i]. If a[i] is still smaller than b[j - 1], i is too small, otherwise it may be large enough, so a binary search finds it. Positions outside an array count as minus or plus infinity. For an odd total the median is the largest number on the left, and for an even total it is the average of the two middle numbers.
+
+**Complexity:** Time O(log(min(m, n))) after reading the input.
+
+```python
+import json
+a = json.loads(input())
+b = json.loads(input())
+if len(a) > len(b):
+    a, b = b, a
+total = len(a) + len(b)
+half = (total + 1) // 2
+low, high = 0, len(a)
+while low < high:
+    i = (low + high) // 2
+    if a[i] < b[half - i - 1]:
+        low = i + 1
+    else:
+        high = i
+i, j = low, half - low
+inf = float('inf')
+left = max(a[i - 1] if i else -inf, b[j - 1] if j else -inf)
+right = min(a[i] if i < len(a) else inf, b[j] if j < len(b) else inf)
+median = left if total % 2 else (left + right) / 2
+print(f'{median:.5f}')
+```

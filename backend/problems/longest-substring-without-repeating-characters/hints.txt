@@ -1,0 +1,2 @@
+Keep a window without repeats. What must happen when the next character is already in it?
+If you know where each character was last seen, the left end can jump.

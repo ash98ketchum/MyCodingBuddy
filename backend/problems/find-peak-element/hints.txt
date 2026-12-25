@@ -1,0 +1,2 @@
+Compare a number with its right neighbour. On which side must there be a peak?
+If you walk uphill, you reach a peak at the latest at the end of the array.

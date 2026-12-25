@@ -1,0 +1,17 @@
+Let `distinct[i]` be the answer for the suffix starting at i. From right to left it is `distinct[i + 1]`, plus 1 if a_i has not appeared yet. A set tells you that. Each question is then a lookup.
+
+**Complexity:** Time O(n + m).
+
+```python
+import sys
+data = list(map(int, sys.stdin.read().split()))
+n, m = data[0], data[1]
+a = data[2:n + 2]
+seen = set()
+distinct = [0] * n
+for i in range(n - 1, -1, -1):
+    seen.add(a[i])
+    distinct[i] = len(seen)
+for l in data[n + 2:n + 2 + m]:
+    print(distinct[l - 1])
+```

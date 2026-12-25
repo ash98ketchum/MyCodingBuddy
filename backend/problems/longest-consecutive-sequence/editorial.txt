@@ -1,0 +1,16 @@
+A number x starts a sequence if x - 1 is not in the set. From each start, count upwards while the next number is in the set. Every number belongs to one sequence only, so all these walks together take linear time.
+
+**Complexity:** Time O(n), memory O(n).
+
+```python
+import json
+nums = set(json.loads(input()))
+best = 0
+for x in nums:
+    if x - 1 not in nums:
+        end = x + 1
+        while end in nums:
+            end += 1
+        best = max(best, end - x)
+print(best)
+```

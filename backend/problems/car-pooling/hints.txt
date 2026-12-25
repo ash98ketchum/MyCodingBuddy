@@ -1,0 +1,2 @@
+You only need to know how the number of passengers changes at each kilometer.
+Passengers get out at to_i before new ones get in there.

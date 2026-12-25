@@ -1,0 +1,2 @@
+Fix the right end. For which left ends does the substring contain a, b and c?
+Remember where each character was last seen.

@@ -1,0 +1,15 @@
+Keep the sum of the current k planks. To move the window, add the new plank and subtract the one that left. Remember the start of the smallest sum, and replace it only when a sum is strictly smaller, so the first one wins a tie.
+
+**Complexity:** Time O(n).
+
+```python
+n, k = map(int, input().split())
+h = list(map(int, input().split()))
+total = sum(h[:k])
+best, start = total, 0
+for i in range(k, n):
+    total += h[i] - h[i - k]
+    if total < best:
+        best, start = total, i - k + 1
+print(start + 1)
+```

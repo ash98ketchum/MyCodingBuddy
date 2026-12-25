@@ -1,0 +1,17 @@
+A subarray sum is divisible by k exactly when the prefix sums at its two ends leave the same remainder. Count the remainders seen so far. Each new prefix forms one subarray with every earlier prefix of the same remainder. In Python the remainder is never negative here; in C++, Java or JavaScript use ((x % k) + k) % k.
+
+**Complexity:** Time O(n + k), memory O(k).
+
+```python
+import json
+nums = json.loads(input())
+k = int(input())
+seen = [0] * k
+seen[0] = 1
+remainder = result = 0
+for x in nums:
+    remainder = (remainder + x) % k
+    result += seen[remainder]
+    seen[remainder] += 1
+print(result)
+```

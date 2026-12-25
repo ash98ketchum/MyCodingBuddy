@@ -1,0 +1,2 @@
+Checking every number on its own is too slow. What can you say about the multiples of a prime?
+When you cross out the multiples of p, everything below p * p has already been handled.

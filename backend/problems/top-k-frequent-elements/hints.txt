@@ -1,0 +1,2 @@
+First count how often each number appears.
+A number appears at most n times, so you can collect the numbers in one list per count instead of sorting.

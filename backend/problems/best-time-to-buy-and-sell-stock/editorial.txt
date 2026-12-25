@@ -1,0 +1,14 @@
+Go through the prices once and remember the lowest price seen so far. Selling today earns `price - lowest`, and the answer is the best of these. It starts at 0, because you may decide not to trade.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+prices = json.loads(input())
+lowest = prices[0]
+best = 0
+for price in prices:
+    lowest = min(lowest, price)
+    best = max(best, price - lowest)
+print(best)
+```

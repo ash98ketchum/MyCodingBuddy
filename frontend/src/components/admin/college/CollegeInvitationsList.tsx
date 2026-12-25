@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, Plus, X, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
-import api from '../../../services/api';
+import adminApi from '../../../services/adminAuthApi';
 import toast from 'react-hot-toast';
 
 interface Invitation {
@@ -12,16 +12,17 @@ interface Invitation {
     createdAt: string;
 }
 
-export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ collegeId }) => {
+export const CollegeInvitationsList: React.FC<{ collegeId: string; onInvited?: () => void }> = ({ collegeId, onInvited }) => {
     const [invitations, setInvitations] = useState<Invitation[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showInviteModal, setShowInviteModal] = useState(false);
     const [emailsInput, setEmailsInput] = useState('');
     const [isInviting, setIsInviting] = useState(false);
-    const [inviteResult, setInviteResult] = useState<{ invited: number; alreadyEnrolled: number; errors: string[] } | null>(null);
-    const fetchInvitations = async () => {
+    const [inviteResult, setInviteResult] = useState<{ invited: number; alreadyEnrolled: number; optedOut: number; errors: string[] } | null>(null);
+
+    const fetchInvitations = useCallback(async () => {
         try {
-            const res = await api.get(`/admin/college/${collegeId}/invitations`);
+            const res = await adminApi.api.get(`/admin/college/${collegeId}/invitations`);
             // res is already the response data due to the axios interceptor
             setInvitations((res as any).data || []);
         } catch (error) {
@@ -29,11 +30,11 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [collegeId]);
 
     useEffect(() => {
         fetchInvitations();
-    }, [collegeId]);
+    }, [fetchInvitations]);
 
     const handleInviteSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -47,7 +48,7 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
         setInviteResult(null);
 
         try {
-            const res = await api.post(`/admin/college/${collegeId}/invite-students`, {
+            const res = await adminApi.api.post(`/admin/college/${collegeId}/invite-students`, {
                 emails: rawEmails
             });
 
@@ -57,14 +58,15 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
             setEmailsInput('');
             fetchInvitations();
 
-            // Add toast notification for immediate feedback
-            if (result?.invited > 0) {
-                toast.success(`Successfully sent ${result.invited} invitation(s)`);
-            } else if (result?.alreadyEnrolled > 0) {
-                toast.error(`${result.alreadyEnrolled} user(s) already enrolled or invited`);
+            if (result.invited > 0) {
+                toast.success(`Sent ${result.invited} invitation(s)`);
+                onInvited?.();
+            } else {
+                toast.error('No invitations were sent');
             }
-        } catch (error: any) {
-            toast.error(error.response?.data?.message || 'Failed to send invitations');
+            if (result.invited < rawEmails.length) setShowInviteModal(true);
+        } catch {
+            // the API client already shows the reason
         } finally {
             setIsInviting(false);
         }
@@ -101,7 +103,7 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
                         <Mail className="w-5 h-5 text-accent" />
                         Student Invitations
                     </h2>
-                    <p className="text-sm text-gray-500 mt-1">Manage email enrollments and opt-outs.</p>
+                    <p className="text-sm text-gray-500 mt-1">Students are enrolled when their email is sent, and can opt out from it.</p>
                 </div>
 
                 <div className="flex items-center gap-3 w-full md:w-auto">
@@ -189,7 +191,7 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
                     >
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-bold text-gray-900">Bulk Invite Students</h3>
-                            <button onClick={() => { setShowInviteModal(false); setInviteResult(null); }} className="p-2 hover:bg-gray-100 rounded-full text-gray-500">
+                            <button aria-label="Close" onClick={() => { setShowInviteModal(false); setInviteResult(null); }} className="p-2 hover:bg-gray-100 rounded-full text-gray-500">
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
@@ -201,6 +203,7 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
                                     <ul className="text-sm text-green-700 mt-2 space-y-1">
                                         <li>Successfully Invited: <strong>{inviteResult.invited}</strong></li>
                                         <li>Already Enrolled: <strong>{inviteResult.alreadyEnrolled}</strong></li>
+                                        <li>Opted out earlier, not invited again: <strong>{inviteResult.optedOut}</strong></li>
                                     </ul>
                                 </div>
                                 {inviteResult.errors.length > 0 && (
@@ -227,7 +230,7 @@ export const CollegeInvitationsList: React.FC<{ collegeId: string }> = ({ colleg
                                     <textarea
                                         value={emailsInput}
                                         onChange={(e) => setEmailsInput(e.target.value)}
-                                        placeholder="student1@college.edu, student2@college.edu&#10;Paste bulk emails here (comma or space separated)..."
+                                        placeholder="student1@college.edu, student2@college.edu&#10;Up to 200 emails, separated by commas, spaces or new lines"
                                         className="w-full h-40 px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-accent/20 focus:border-accent outline-none transition-all text-sm resize-none"
                                         required
                                     />

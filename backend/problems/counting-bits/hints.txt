@@ -1,0 +1,2 @@
+Compare the binary form of i with that of i // 2.
+Dividing by 2 drops the last bit. All other bits stay.

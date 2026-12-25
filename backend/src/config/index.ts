@@ -4,9 +4,11 @@ import path from 'path';
 
 dotenv.config();
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
 
   database: {
     url: process.env.DATABASE_URL!,
@@ -19,22 +21,18 @@ export const config = {
 
   redis: {
     url: process.env.REDIS_URL || 'redis://localhost:6379',
+    disabled: process.env.REDIS_DISABLED === 'true',
   },
 
   cors: {
     origin: [
       process.env.FRONTEND_URL || 'http://localhost:5173',
       // Only include localhost origins in development
-      ...(process.env.NODE_ENV !== 'production'
+      ...(nodeEnv !== 'production'
         ? ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175']
         : []),
     ],
     credentials: true,
-  },
-
-  admin: {
-    email: process.env.ADMIN_EMAIL || 'admin@codingbuddy.com',
-    password: process.env.ADMIN_PASSWORD || 'Admin@123456',
   },
 
   judge: {
@@ -45,22 +43,14 @@ export const config = {
     apiKey: process.env.JUDGE0_API_KEY,
   },
 
-  rateLimit: {
-    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
-    maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100', 10),
-  },
-
-  isDevelopment: process.env.NODE_ENV === 'development',
-  isProduction: process.env.NODE_ENV === 'production',
+  isDevelopment: nodeEnv === 'development',
+  isProduction: nodeEnv === 'production',
 };
 
 // ── Production safety guards ──────────────────────────────────────────────────
 if (config.isProduction) {
   if (!process.env.JWT_SECRET) {
     throw new Error('FATAL: JWT_SECRET must be set in production');
-  }
-  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) {
-    console.warn('⚠️  ADMIN_EMAIL / ADMIN_PASSWORD not set — using insecure defaults');
   }
   if (!process.env.DATABASE_URL) {
     throw new Error('FATAL: DATABASE_URL must be set in production');

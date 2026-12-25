@@ -25,7 +25,7 @@ const AboutPage = () => {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1 }}
-                    className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center mb-20"
+                    className="mb-20"
                 >
                     <div>
                         <div className="p-4 rounded-2xl bg-accent/10 w-fit mb-6">
@@ -33,36 +33,11 @@ const AboutPage = () => {
                         </div>
                         <h2 className="text-3xl font-bold mb-4">Our Mission</h2>
                         <p className="text-text-secondary leading-relaxed mb-6">
-                            We believe that coding is the most important skill of the 21st century. Our mission is to make learning to code accessible, engaging, and effective for everyone, regardless of their background or experience level.
+                            Our mission is to make learning to code accessible, engaging, and effective for everyone, regardless of their background or experience level.
                         </p>
                         <p className="text-text-secondary leading-relaxed">
                             Through competitive programming, we provide a structured path to mastery, helping developers build problem-solving skills that are essential in the modern tech industry.
                         </p>
-                    </div>
-                    <div className="bg-card-bg border border-border rounded-2xl p-8 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl -z-10" />
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-4">
-                                <div className="p-4 bg-background rounded-xl border border-border">
-                                    <h4 className="font-bold text-2xl text-accent mb-1">500+</h4>
-                                    <p className="text-sm text-text-secondary">Problems</p>
-                                </div>
-                                <div className="p-4 bg-background rounded-xl border border-border">
-                                    <h4 className="font-bold text-2xl text-secondary mb-1">50k+</h4>
-                                    <p className="text-sm text-text-secondary">Submissions</p>
-                                </div>
-                            </div>
-                            <div className="space-y-4 pt-8">
-                                <div className="p-4 bg-background rounded-xl border border-border">
-                                    <h4 className="font-bold text-2xl text-success mb-1">10k+</h4>
-                                    <p className="text-sm text-text-secondary">Users</p>
-                                </div>
-                                <div className="p-4 bg-background rounded-xl border border-border">
-                                    <h4 className="font-bold text-2xl text-blue-500 mb-1">99%</h4>
-                                    <p className="text-sm text-text-secondary">Uptime</p>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </motion.div>
 
@@ -81,7 +56,7 @@ const AboutPage = () => {
                             </div>
                             <h3 className="text-xl font-bold mb-3">Excellence</h3>
                             <p className="text-text-secondary">
-                                We strive for excellence in everything we do, from the quality of our problems to the performance of our platform.
+                                We care about clear problems, fair judging and a platform that works.
                             </p>
                         </div>
                         <div className="card p-8">
@@ -102,24 +77,6 @@ const AboutPage = () => {
                                 We focus on what matters most: clean code, clear explanations, and user-friendly design.
                             </p>
                         </div>
-                    </div>
-                </motion.div>
-
-                {/* Team Section */}
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3 }}
-                >
-                    <h2 className="text-3xl font-bold text-center mb-12">Meet the Team</h2>
-                    <div className="text-center text-text-secondary">
-                        <img
-                            src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix&backgroundColor=b6e3f4"
-                            alt="Team"
-                            className="w-24 h-24 rounded-full mx-auto mb-4 border-4 border-accent/20"
-                        />
-                        <h3 className="text-xl font-bold text-text-primary">The CodingBuddy Team</h3>
-                        <p className="mt-2">Built with passion by developers, for developers.</p>
                     </div>
                 </motion.div>
             </div>

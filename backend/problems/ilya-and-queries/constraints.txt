@@ -1,4 +1,4 @@
 2 <= n <= 10^5
 1 <= m <= 10^5
-1 <= li < ri <= n
+1 <= l_i < r_i <= n
 s only consists of characters "." and "#".

@@ -1,0 +1,2 @@
+The LCM and the greatest common divisor belong together.
+gcd(a, b) * lcm(a, b) = a * b

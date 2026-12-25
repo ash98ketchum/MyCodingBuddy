@@ -1,162 +1,145 @@
-import { PrismaClient, InvitationStatus } from '@prisma/client';
 import crypto from 'crypto';
-import { EmailService } from '../../services/email.service';
+import { z } from 'zod';
+import prisma from '../../config/database';
+import { EmailService, escapeHtml } from '../../services/email.service';
+import { frontendUrl } from '../../utils/frontend';
 import { AppError } from '../../middleware/error';
-import { config } from '../../config';
 
-const prisma = new PrismaClient();
+const INVITE_VALID_DAYS = 7;
+const SEND_BATCH_SIZE = 10;
+
+const expiryDate = () => new Date(Date.now() + INVITE_VALID_DAYS * 24 * 60 * 60 * 1000);
+
+async function findOrCreateCollege(collegeId: string) {
+    const college = await prisma.college.findUnique({ where: { id: collegeId } });
+    if (college) return college;
+
+    const [program, student] = await Promise.all([
+        prisma.program.findUnique({ where: { id: collegeId } }),
+        prisma.programStudent.findFirst({ where: { programId: collegeId } })
+    ]);
+    if (!program && !student) {
+        throw new AppError('College or program not found', 404);
+    }
+
+    return prisma.college.upsert({
+        where: { id: collegeId },
+        update: {},
+        create: { id: collegeId, name: program?.name || collegeId.replace(/_/g, ' ') }
+    });
+}
+
+function buildInvitationEmail(collegeName: string, studentName: string, token: string) {
+    const college = escapeHtml(collegeName);
+    return `
+      <!DOCTYPE html>
+      <html>
+      <body style="font-family: Arial; padding: 20px;">
+        <h2>Welcome to ${college}!</h2>
+        <p>Hello ${escapeHtml(studentName)},</p>
+        <p>You have been registered for the ${college} coding program. The program's administrators can see your coding activity on MyCodingBuddy.</p>
+
+        <p><strong>If you want to participate:</strong> no action is needed. Sign up or log in at <a href="${escapeHtml(frontendUrl(''))}">MyCodingBuddy</a> with this email address and start solving problems.</p>
+        <br />
+        <p style="font-size: 12px; color: #666;">
+          <strong>If you want to opt out:</strong> use the link below and confirm to remove yourself from this program.
+        </p>
+        <a href="${escapeHtml(frontendUrl(`/opt-out/${token}`))}" style="padding: 10px 15px; background: #e53e3e; color: white; text-decoration: none; border-radius: 5px;">Opt Out of Program</a>
+      </body>
+      </html>
+    `;
+}
 
 export const collegeInvitationService = {
     /**
-     * Bulk invite students by email
+     * Bulk invite students by email. A student is enrolled only once their
+     * invitation email, which carries the opt-out link, has been sent.
      */
     async inviteStudents(collegeId: string, emails: string[]) {
-        // 1. Validate College exists (create mock if it doesn't to support frontend "Program Groups")
-        const normalizedCollegeId = collegeId.toUpperCase().trim();
-        const college = await prisma.college.upsert({
-            where: { id: normalizedCollegeId },
-            update: {},
-            create: {
-                id: normalizedCollegeId,
-                name: normalizedCollegeId.replace(/_/g, ' '),
-                isActive: true
-            }
-        });
-
-        console.log(`[InviteService] Processing invitation for college: ${normalizedCollegeId}`);
-
-        // Filter duplicates and normalize
-        const uniqueEmails = [...new Set(emails.map(e => e.toLowerCase().trim()))];
+        if (!EmailService.isConfigured()) {
+            throw new AppError('Email is not configured on this server (SMTP_HOST is missing), so no invitations were sent', 503);
+        }
+        const college = await findOrCreateCollege(collegeId);
+        const uniqueEmails = [...new Set(emails.map((e) => e.toLowerCase().trim()).filter(Boolean))];
 
         const results = {
             invited: 0,
             alreadyEnrolled: 0,
-            errors: [] as string[],
+            optedOut: 0,
+            errors: [] as string[]
         };
 
-        // 2. Query existing mappings in CollegeStudent
-        const existingStudents = await prisma.collegeStudent.findMany({
-            where: {
-                collegeId: normalizedCollegeId,
-                email: { in: uniqueEmails },
-            },
-            select: { email: true }
-        });
-        const enrolledEmails = new Set(existingStudents.map(s => s.email));
+        const [collegeStudents, programStudents, invitations, users] = await Promise.all([
+            prisma.collegeStudent.findMany({ where: { email: { in: uniqueEmails } } }),
+            prisma.programStudent.findMany({ where: { email: { in: uniqueEmails } } }),
+            prisma.collegeInvitation.findMany({ where: { collegeId, email: { in: uniqueEmails } } }),
+            prisma.user.findMany({
+                where: { email: { in: uniqueEmails, mode: 'insensitive' } },
+                select: { email: true, fullName: true, username: true }
+            })
+        ]);
 
-        // 3. Process each email
-        for (const email of uniqueEmails) {
-            try {
-                if (enrolledEmails.has(email)) {
-                    results.alreadyEnrolled++;
-                    continue;
-                }
-
-                // Check for existing pending invitation
-                const existingInvite = await prisma.collegeInvitation.findFirst({
-                    where: { collegeId: normalizedCollegeId, email, status: 'PENDING' }
-                });
-
-                console.log(`[InviteService] Processing student: ${email}. Existing Invite: ${!!existingInvite}`);
-                let token = existingInvite?.token;
-
-                if (!existingInvite) {
-                    token = crypto.randomBytes(32).toString('hex');
-                    // Expiry: 7 days from now
-                    const expiresAt = new Date();
-                    expiresAt.setDate(expiresAt.getDate() + 7);
-
-                    console.log(`[InviteService] Creating new invitation for ${email}`);
-                    await prisma.collegeInvitation.create({
-                        data: {
-                            collegeId: normalizedCollegeId,
-                            email,
-                            token,
-                            expiresAt,
-                        }
-                    });
-                } else if (existingInvite.expiresAt < new Date()) {
-                    console.log(`[InviteService] Refreshing expired invitation for ${email}`);
-                    // Refresh expiration if it expired but they requested a re-invite
-                    const expiresAt = new Date();
-                    expiresAt.setDate(expiresAt.getDate() + 7);
-                    token = existingInvite.token;
-                    await prisma.collegeInvitation.update({
-                        where: { id: existingInvite.id },
-                        data: { status: 'PENDING', expiresAt }
-                    });
-                }
-
-                // Send Email using automated email workflow
-                // Check if global user exists to map name
-                const platformUser = await prisma.user.findUnique({ where: { email } });
-                const name = platformUser?.fullName || platformUser?.username || 'Student';
-
-                // ==========================================
-                // AUTO-ENROLLMENT (No Action Needed Flow)
-                // ==========================================
-
-                // 1. Create/Update CollegeStudent so they appear immediately in Top Performers and College Dashboard
-                console.log(`[InviteService] Upserting CollegeStudent for ${email} in ${normalizedCollegeId}`);
-                await prisma.collegeStudent.upsert({
-                    where: { email },
-                    update: { collegeId: normalizedCollegeId },
-                    create: {
-                        collegeId: normalizedCollegeId,
-                        email,
-                        name
-                    }
-                });
-
-                // 2. Create/Update ProgramStudent so they appear in Assignment lists and can receive automated problem emails
-                console.log(`[InviteService] Upserting ProgramStudent for ${email} in ${normalizedCollegeId}`);
-                await prisma.programStudent.upsert({
-                    where: { email },
-                    update: { programId: normalizedCollegeId },
-                    create: {
-                        programId: normalizedCollegeId,
-                        email,
-                        name
-                    }
-                });
-
-                // Safely determine frontend origin
-                const frontendUrl = (Array.isArray(config.cors.origin) && config.cors.origin.length > 0)
-                    ? config.cors.origin[0]
-                    : (typeof config.cors.origin === 'string' ? config.cors.origin : 'http://localhost:5173');
-
-                const optOutUrl = `${frontendUrl}/opt-out/${token}`;
-
-                const subject = `You have been invited to join ${college.name} program`;
-                const html = `
-          <!DOCTYPE html>
-          <html>
-          <body style="font-family: Arial; padding: 20px;">
-            <h2>Welcome to ${college.name} Registration!</h2>
-            <p>Hello ${name},</p>
-            <p>You have been registered for the ${college.name} coding program.</p>
-            
-            <p><strong>If you want to participate:</strong> No action is needed! Start solving problems.</p>
-            <br />
-            <p style="font-size: 12px; color: #666;">
-              <strong>If you want to opt out:</strong> Please click the secure link below to remove yourself from this college program instantly.
-            </p>
-            <a href="${optOutUrl}" style="padding: 10px 15px; background: #e53e3e; color: white; text-decoration: none; border-radius: 5px;">Opt Out of Program</a>
-          </body>
-          </html>
-        `;
-
-                // Mock email functionality for robust scale without spamming in dev
-                try {
-                    await EmailService.sendEmail(email, subject, html);
-                    results.invited++;
-                } catch (e: any) {
-                    results.errors.push(`Failed sending email to ${email}: ${e.message}`);
-                }
-
-            } catch (err: any) {
-                results.errors.push(`Failed to invite ${email}: ${err.message}`);
+        const inviteOne = async (email: string) => {
+            if (!z.string().email().safeParse(email).success) {
+                results.errors.push(`${email} is not a valid email address`);
+                return;
             }
+
+            const enrolledIn = collegeStudents.find((s) => s.email === email)?.collegeId;
+            const assignedTo = programStudents.find((s) => s.email === email)?.programId;
+            if (enrolledIn === collegeId) {
+                results.alreadyEnrolled++;
+                return;
+            }
+            if (enrolledIn || (assignedTo && assignedTo !== collegeId)) {
+                results.errors.push(`${email} already belongs to another program`);
+                return;
+            }
+            if (invitations.some((i) => i.email === email && i.status === 'DECLINED')) {
+                results.optedOut++;
+                return;
+            }
+
+            const user = users.find((u) => u.email.toLowerCase() === email);
+            const name = user?.fullName || user?.username || 'Student';
+
+            const pending = invitations.find((i) => i.email === email && i.status === 'PENDING');
+            const invitation = pending
+                ? await prisma.collegeInvitation.update({ where: { id: pending.id }, data: { expiresAt: expiryDate() } })
+                : await prisma.collegeInvitation.create({
+                    data: { collegeId, email, token: crypto.randomBytes(32).toString('hex'), expiresAt: expiryDate() }
+                });
+
+            const sent = await EmailService.sendEmail(
+                email,
+                `You have been invited to join ${college.name}`,
+                buildInvitationEmail(college.name, name, invitation.token)
+            );
+            if (!sent) {
+                results.errors.push(`The invitation email to ${email} could not be sent, so they were not enrolled`);
+                return;
+            }
+
+            await prisma.$transaction([
+                prisma.collegeStudent.create({ data: { collegeId, email, name } }),
+                prisma.programStudent.upsert({
+                    where: { email },
+                    update: {},
+                    create: { programId: collegeId, email, name }
+                })
+            ]);
+            results.invited++;
+        };
+
+        for (let i = 0; i < uniqueEmails.length; i += SEND_BATCH_SIZE) {
+            await Promise.all(
+                uniqueEmails.slice(i, i + SEND_BATCH_SIZE).map((email) =>
+                    inviteOne(email).catch((error) => {
+                        console.error('Invitation failed:', error);
+                        results.errors.push(`Failed to invite ${email}`);
+                    })
+                )
+            );
         }
 
         return results;
@@ -166,44 +149,36 @@ export const collegeInvitationService = {
      * Get all invitations for a given college
      */
     async getInvitations(collegeId: string) {
-        const normalizedCollegeId = collegeId.toUpperCase().trim();
         return prisma.collegeInvitation.findMany({
-            where: { collegeId: normalizedCollegeId },
+            where: { collegeId },
+            select: { id: true, email: true, status: true, expiresAt: true, createdAt: true },
             orderBy: { createdAt: 'desc' }
         });
     },
 
     /**
-     * Handle Opt-Out Process securely using token
+     * Removes a student from a program. Works after the invitation expires too,
+     * because the student stays enrolled until they opt out.
      */
     async optOut(token: string) {
-        const invitation = await prisma.collegeInvitation.findUnique({
-            where: { token }
-        });
+        const invitation = await prisma.collegeInvitation.findUnique({ where: { token } });
 
         if (!invitation) {
-            throw new AppError('Invalid or expired opt-out token', 400);
+            throw new AppError('This opt-out link is not valid', 400);
         }
+        const { collegeId, email } = invitation;
+        const alreadyDeclined = invitation.status === 'DECLINED';
 
-        if (invitation.status === 'DECLINED') {
-            return { message: 'You have already opted out.' };
-        }
+        await prisma.$transaction([
+            prisma.collegeInvitation.updateMany({ where: { collegeId, email }, data: { status: 'DECLINED' } }),
+            prisma.collegeStudent.deleteMany({ where: { collegeId, email } }),
+            prisma.programStudent.deleteMany({ where: { programId: collegeId, email } })
+        ]);
 
-        // Mark invitation as declined
-        await prisma.collegeInvitation.update({
-            where: { id: invitation.id },
-            data: { status: 'DECLINED' }
-        });
-
-        // If they were already mapped in CollegeStudent, remove them
-        // (This ensures one-click opt-out is complete)
-        await prisma.collegeStudent.deleteMany({
-            where: {
-                collegeId: invitation.collegeId,
-                email: invitation.email
-            }
-        });
-
-        return { message: 'You have successfully opted out of the program.' };
+        return {
+            message: alreadyDeclined
+                ? 'You have already opted out.'
+                : 'You have successfully opted out of the program.'
+        };
     }
 };

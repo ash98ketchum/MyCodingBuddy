@@ -1,0 +1,2 @@
+Suppose someone gives you a distance d. How would you check whether all cows fit with at least d between them?
+If d works, every smaller distance works too. That allows a binary search.

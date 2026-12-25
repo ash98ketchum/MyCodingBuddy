@@ -1,0 +1,8 @@
+Two even parts add up to an even number, so w must be even. For w = 2 the only split is 1 + 1, which fails. Every even number from 4 on can be split into 2 and w - 2.
+
+**Complexity:** Time O(1).
+
+```python
+w = int(input())
+print('YES' if w > 2 and w % 2 == 0 else 'NO')
+```

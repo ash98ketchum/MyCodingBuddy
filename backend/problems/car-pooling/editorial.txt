@@ -1,0 +1,19 @@
+Note +passengers at the start of each trip and -passengers at its end. Then drive from kilometer 0 to 1000 and add up the changes. That sum is the number of people in the car. If it ever exceeds the capacity, the answer is false. Changes at the same place are added together, so people getting out make room at once.
+
+**Complexity:** Time O(n + 1000).
+
+```python
+import json
+trips = json.loads(input())
+capacity = int(input())
+change = [0] * 1001
+for passengers, start, end in trips:
+    change[start] += passengers
+    change[end] -= passengers
+inside, possible = 0, True
+for c in change:
+    inside += c
+    if inside > capacity:
+        possible = False
+print('true' if possible else 'false')
+```

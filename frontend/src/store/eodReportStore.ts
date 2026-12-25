@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import axios from 'axios';
 import { adminApi } from '../services/adminAuthApi'; // utilize existing admin axios instance
 
 interface EODReportState {

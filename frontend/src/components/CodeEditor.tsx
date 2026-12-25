@@ -1,91 +1,94 @@
 // frontend/src/components/CodeEditor.tsx
-import React, { useState, useEffect } from 'react';
-import Editor, { useMonaco } from '@monaco-editor/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import Editor, { BeforeMount } from '@monaco-editor/react';
 import { Play, Settings, Copy, Download, ChevronDown, RefreshCw } from 'lucide-react';
-import { useEditorStore } from '@/store';
+import { useEditorStore, useProblemStore } from '@/store';
+import { CODE_TEMPLATES } from '@/components/problem/codeTemplates';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface CodeEditorProps {
   onSubmit: (code: string, language: string) => void;
+  /** Replaces the Submit button when this problem has to be submitted elsewhere. */
+  submitElsewhere?: { to: string; label: string };
   onRun?: (code: string, language: string) => void;
   isSubmitting?: boolean;
   isRunning?: boolean;
+  /** Lets a language switch restore the code saved for this problem. */
+  problemSlug?: string;
 }
 
 const LANGUAGES = [
-  { value: 'JAVASCRIPT', label: 'JavaScript', monaco: 'javascript', icon: 'JS' },
-  { value: 'PYTHON', label: 'Python', monaco: 'python', icon: 'PY' },
-  { value: 'JAVA', label: 'Java', monaco: 'java', icon: 'JV' },
-  { value: 'CPP', label: 'C++', monaco: 'cpp', icon: 'C++' },
-  { value: 'C', label: 'C', monaco: 'c', icon: 'C' },
+  { value: 'JAVASCRIPT', label: 'JavaScript', monaco: 'javascript', extension: 'js' },
+  { value: 'PYTHON', label: 'Python', monaco: 'python', extension: 'py' },
+  { value: 'JAVA', label: 'Java', monaco: 'java', extension: 'java' },
+  { value: 'CPP', label: 'C++', monaco: 'cpp', extension: 'cpp' },
+  { value: 'C', label: 'C', monaco: 'c', extension: 'c' },
 ];
 
-const CODE_TEMPLATES: Record<string, string> = {
-  JAVASCRIPT: `// Write your code here
-`,
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const RUN_KEYS = IS_MAC ? '⌘↵' : 'Ctrl+Enter';
+const SUBMIT_KEYS = IS_MAC ? '⌘⇧↵' : 'Ctrl+Shift+Enter';
 
-  PYTHON: `# Write your code here
-`,
-
-  JAVA: `class Solution {
-    public static void main(String[] args) {
-        // Write your code here
-    }
-}`,
-
-  CPP: `#include <iostream>
-using namespace std;
-
-int main() {
-    // Write your code here
-    return 0;
-}`,
-
-  C: `#include <stdio.h>
-
-int main() {
-    // Write your code here
-    return 0;
-}`,
+const defineTheme: BeforeMount = (monaco) => {
+  monaco.editor.defineTheme('premium-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
+      { token: 'keyword', foreground: 'C586C0', fontStyle: 'bold' },
+      { token: 'identifier', foreground: '9CDCFE' },
+      { token: 'string', foreground: 'CE9178' },
+      { token: 'number', foreground: 'B5CEA8' },
+    ],
+    colors: {
+      'editor.background': '#0F1115',
+      'editor.foreground': '#D4D4D4',
+      'editor.lineHighlightBackground': '#1E2229',
+      'editorCursor.foreground': '#FFB22C',
+      'editor.selectionBackground': '#264F78',
+      'editorIndentGuide.background': '#2B303B',
+      'editorIndentGuide.activeBackground': '#5C6370',
+    },
+  });
 };
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmitting, isRunning }) => {
-  const { code, language, theme, fontSize, setCode, setLanguage, setTheme, setFontSize } = useEditorStore();
+export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmitting, isRunning, problemSlug, submitElsewhere }) => {
+  const { code, language, theme, fontSize, tabSize, setCode, setLanguage, setTheme, setFontSize, setTabSize } = useEditorStore();
   const [showSettings, setShowSettings] = useState(false);
-  const monaco = useMonaco();
 
   const currentLang = LANGUAGES.find(l => l.value === language) || LANGUAGES[0];
 
+  const blocked = isRunning || isSubmitting || !code.trim();
+  const shortcut = useRef<(submit: boolean) => void>(() => {});
+  shortcut.current = (submit) => {
+    if (blocked) return;
+    if (!submit) onRun?.(code, language);
+    else if (!submitElsewhere) onSubmit(code, language);
+  };
+
   useEffect(() => {
-    if (monaco) {
-      monaco.editor.defineTheme('premium-dark', {
-        base: 'vs-dark',
-        inherit: true,
-        rules: [
-          { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
-          { token: 'keyword', foreground: 'C586C0', fontStyle: 'bold' },
-          { token: 'identifier', foreground: '9CDCFE' },
-          { token: 'string', foreground: 'CE9178' },
-          { token: 'number', foreground: 'B5CEA8' },
-        ],
-        colors: {
-          'editor.background': '#0F1115',
-          'editor.foreground': '#D4D4D4',
-          'editor.lineHighlightBackground': '#1E2229',
-          'editorCursor.foreground': '#FFB22C',
-          'editor.selectionBackground': '#264F78',
-          'editorIndentGuide.background': '#2B303B',
-          'editorIndentGuide.activeBackground': '#5C6370',
-        },
-      });
-      monaco.editor.setTheme('premium-dark');
-    }
-  }, [monaco]);
+    // On the way down, so the editor does not also add a line
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+      const target = e.target as HTMLElement;
+      const typingElsewhere = target.matches('input, textarea') && !target.closest('.monaco-editor');
+      if (typingElsewhere || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) shortcut.current(e.shiftKey);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   const handleLanguageChange = (newLang: string) => {
-    const isDefault = !code || Object.values(CODE_TEMPLATES).includes(code);
-    if (isDefault) {
+    const isDefault = !code.trim() || Object.values(CODE_TEMPLATES).includes(code);
+    if (problemSlug) {
+      useProblemStore.getState().chooseLanguage(problemSlug, newLang);
+      setCode(useProblemStore.getState().getCodeForKey(`${problemSlug}:${newLang}`) || CODE_TEMPLATES[newLang]);
+    } else if (isDefault) {
       setCode(CODE_TEMPLATES[newLang]);
     }
     setLanguage(newLang);
@@ -101,7 +104,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `solution.${currentLang.monaco}`;
+    a.download = `solution.${currentLang.extension}`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success('Code downloaded!');
@@ -117,11 +120,12 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
   return (
     <div className="h-full flex flex-col bg-[#0F1115] rounded-xl overflow-hidden border border-[#2B303B] shadow-2xl">
       {/* Premium Toolbar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-[#15181E] border-b border-[#2B303B]">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 bg-[#15181E] border-b border-[#2B303B]">
+        <div className="flex items-center gap-2">
           <div className="relative group">
             <select
               value={language}
+              aria-label="Language"
               onChange={(e) => handleLanguageChange(e.target.value)}
               className="appearance-none pl-3 pr-8 py-1.5 bg-[#1E2229] hover:bg-[#2B303B] border border-[#2B303B] rounded-lg text-sm text-gray-200 focus:ring-2 focus:ring-accent/50 focus:border-accent font-medium transition-all cursor-pointer outline-none"
             >
@@ -168,22 +172,29 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {onRun && (
             <button
               onClick={() => onRun(code, language)}
-              disabled={isRunning || !code.trim()}
-              className="flex items-center gap-2 px-4 py-1.5 bg-[#2B303B] hover:bg-[#383E4B] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-medium text-sm border border-[#383E4B]"
+              disabled={blocked}
+              title={`Run (${RUN_KEYS})`}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2B303B] hover:bg-[#383E4B] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-medium text-sm border border-[#383E4B]"
             >
               <Play size={14} className={isRunning ? 'animate-spin' : ''} />
               {isRunning ? 'Running...' : 'Run'}
+              {!isRunning && <kbd className={`hidden ${IS_MAC ? 'lg:inline' : 'xl:inline'} font-sans text-xs text-gray-400`}>{RUN_KEYS}</kbd>}
             </button>
           )}
 
-          <button
+          {submitElsewhere ? (
+            <Link to={submitElsewhere.to} className="px-5 py-1.5 bg-accent hover:bg-accent-hover text-black rounded-lg font-medium text-sm">
+              {submitElsewhere.label}
+            </Link>
+          ) : <button
             onClick={() => onSubmit(code, language)}
-            disabled={isSubmitting || !code.trim()}
-            className="flex items-center gap-2 px-5 py-1.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-medium text-sm shadow-lg shadow-accent/20"
+            disabled={blocked}
+            title={`Submit (${SUBMIT_KEYS})`}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-all font-medium text-sm shadow-lg shadow-accent/20"
           >
             {isSubmitting ? (
               <RefreshCw size={14} className="animate-spin" />
@@ -191,7 +202,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
               <Play size={14} />
             )}
             {isSubmitting ? 'Submitting...' : 'Submit'}
-          </button>
+            {!isSubmitting && <kbd className={`hidden ${IS_MAC ? 'lg:inline' : 'xl:inline'} font-sans text-xs opacity-80`}>{SUBMIT_KEYS}</kbd>}
+          </button>}
         </div>
       </div>
 
@@ -204,7 +216,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden bg-[#15181E] border-b border-[#2B303B]"
           >
-            <div className="px-4 py-3 flex items-center gap-6">
+            <div className="px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-3">
               <div className="flex items-center gap-3">
                 <label className="text-xs font-medium text-gray-400 uppercase tracking-wider">Font Size</label>
                 <div className="flex items-center gap-2 bg-[#1E2229] rounded-lg p-1 border border-[#2B303B]">
@@ -225,6 +237,18 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
               </div>
 
               <div className="flex items-center gap-3">
+                <label htmlFor="tab-size" className="text-xs font-medium text-gray-400 uppercase tracking-wider">Tab size</label>
+                <select
+                  id="tab-size"
+                  value={tabSize}
+                  onChange={(e) => setTabSize(Number(e.target.value))}
+                  className="px-2 py-1 bg-[#1E2229] border border-[#2B303B] rounded text-sm text-gray-300 focus:outline-none focus:border-accent"
+                >
+                  {[2, 4, 8].map((size) => <option key={size} value={size}>{size} spaces</option>)}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-3">
                 <label className="text-xs font-medium text-gray-400 uppercase tracking-wider">Theme</label>
                 <select
                   value={theme}
@@ -241,17 +265,6 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
         )}
       </AnimatePresence>
 
-      {/* Service Notice 
-      <div className="flex-shrink-0 bg-amber-500/10 border-b border-amber-500/30 px-4 py-2.5 flex items-start gap-3">
-        <span className="text-amber-400 text-base flex-shrink-0 mt-0.5">⚠️</span>
-        <p className="text-xs text-amber-300/90 leading-relaxed">
-          <span className="font-semibold text-amber-400">Compiler unavailable in cloud deployment.</span>
-          {' '}We're sorry — running code requires a dedicated Amazon EC2 server for CPU-based compilation, which is currently beyond our hosting budget.
-          The compiler works perfectly in local deployment. This is a portfolio demonstration of the full-stack system.
-        </p>
-      </div>
-      */}
-
       {/* Editor */}
       <div className="flex-1 overflow-hidden relative group">
         <Editor
@@ -259,7 +272,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
           language={currentLang.monaco}
           value={code}
           onChange={(value) => setCode(value || '')}
-          theme={theme === 'vs-dark' ? 'vs-dark' : 'premium-dark'} // Fallback allowed
+          theme={theme}
+          beforeMount={defineTheme}
           options={{
             fontSize,
             fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
@@ -267,7 +281,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSubmit, onRun, isSubmi
             minimap: { enabled: false }, // Cleaner look
             scrollBeyondLastLine: false,
             automaticLayout: true,
-            tabSize: 2,
+            tabSize,
+            detectIndentation: false, // otherwise the code decides instead of the setting
             wordWrap: 'on',
             lineNumbers: 'on',
             glyphMargin: false, // Cleaner

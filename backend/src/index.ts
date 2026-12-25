@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
-import { authLimiter, submissionLimiter, publicLimiter, defaultLimiter } from './middleware/rateLimiter';
+import { authLimiter, submissionLimiter, publicLimiter, supportLimiter, defaultLimiter } from './middleware/rateLimiter';
 import { config } from './config';
 import prisma from './config/database';
 import redis from './config/redis';
@@ -20,6 +20,8 @@ import adminRoutes from './routes/admin.routes';
 import adminProgramAssignRoutes from './routes/admin-program.routes';
 import discussionRoutes from './routes/discussion.routes';
 import contestRoutes from './routes/contest.routes';
+import supportRoutes from './routes/support.routes';
+import userRoutes from '@/routes/user.routes';
 import eodReportsRoutes from './modules/eodReports/eodReports.routes';
 import collegeDashboardRoutes from './modules/collegeDashboard/collegeDashboard.routes';
 import { initEODScheduler } from './modules/eodReports/scheduler';
@@ -58,15 +60,17 @@ app.get('/health', (req, res) => {
 });
 
 // API Routes — tiered rate limiting
-app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/auth', publicLimiter, authLimiter, authRoutes);
 app.use('/api/problems', publicLimiter, problemRoutes);
 app.use('/api/submissions', submissionLimiter, submissionRoutes);
-app.use('/api/admin', defaultLimiter, adminRoutes);
 app.use('/api/admin/program', defaultLimiter, adminProgramAssignRoutes);
 app.use('/api/admin/reports/eod', defaultLimiter, eodReportsRoutes);
 app.use('/api/admin/college', collegeRateLimiter, collegeDashboardRoutes);
-app.use('/api', publicLimiter, discussionRoutes);
+app.use('/api/admin', defaultLimiter, adminRoutes);
 app.use('/api/contests', publicLimiter, contestRoutes);
+app.use('/api/support', supportLimiter, supportRoutes);
+app.use('/api/users', publicLimiter, userRoutes);
+app.use('/api', publicLimiter, discussionRoutes);
 
 // Initialize EOD Scheduler
 initEODScheduler();
@@ -123,9 +127,12 @@ httpServer.listen(PORT, async () => {
       console.warn(`⚠️  Judge0 health check error: ${j0Err?.message}`);
     }
 
-    // 3. Worker (in-process in dev; external process in production)
+    // 3. Worker (in-process in dev or without Redis; external process in production)
     const runWorkerInProcess =
-      config.isDevelopment || process.env.WORKER_IN_PROCESS === 'true';
+      config.redis.disabled ||
+      (process.env.WORKER_IN_PROCESS
+        ? process.env.WORKER_IN_PROCESS === 'true'
+        : config.isDevelopment);
     if (runWorkerInProcess) {
       console.log('👷 Starting submission worker in-process...');
       await import('./workers/submission.worker');

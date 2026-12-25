@@ -1,0 +1,2 @@
+When is Void Absorption useful, and when does it make things worse?
+It only lowers the hit points while they are above 20.

@@ -1,15 +1,19 @@
 // frontend/src/pages/Support/ContactPage.tsx
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import api from '@/services/api';
+import { useAuthStore } from '@/store';
 import { motion } from 'framer-motion';
-import { Mail, MessageSquare, Send } from 'lucide-react';
+import { MessageSquare, Send } from 'lucide-react';
 import { Button } from '@/components/ui';
 import toast from 'react-hot-toast';
 
 const ContactPage = () => {
     const [loading, setLoading] = useState(false);
+    const user = useAuthStore((state) => (state.isGuest ? null : state.user));
     const [formData, setFormData] = useState({
-        name: '',
-        email: '',
+        name: user?.fullName || user?.username || '',
+        email: user?.email ?? '',
         subject: '',
         message: ''
     });
@@ -17,13 +21,15 @@ const ContactPage = () => {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 1500));
-
-        toast.success('Message sent successfully! We\'ll get back to you soon.');
-        setFormData({ name: '', email: '', subject: '', message: '' });
-        setLoading(false);
+        try {
+            await api.sendSupportRequest('contact', formData);
+            toast.success('Message sent.');
+            setFormData({ ...formData, subject: '', message: '' });
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || 'Could not reach the server. Your text is still here, please try again.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -44,29 +50,16 @@ const ContactPage = () => {
                     {/* Contact Info */}
                     <div className="space-y-6">
                         <div className="card p-6">
-                            <div className="w-12 h-12 rounded-lg bg-accent/10 flex items-center justify-center text-accent mb-4">
-                                <Mail size={24} />
-                            </div>
-                            <h3 className="font-bold text-lg mb-2">Email Us</h3>
-                            <p className="text-text-secondary text-sm mb-4">
-                                For general inquiries and support
-                            </p>
-                            <a href="mailto:support@codingbuddy.com" className="text-accent hover:underline">
-                                support@codingbuddy.com
-                            </a>
-                        </div>
-
-                        <div className="card p-6">
                             <div className="w-12 h-12 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary mb-4">
                                 <MessageSquare size={24} />
                             </div>
                             <h3 className="font-bold text-lg mb-2">Community</h3>
                             <p className="text-text-secondary text-sm mb-4">
-                                Join the discussion on our forums
+                                Ask other people on the discussion board
                             </p>
-                            <a href="/discuss" className="text-accent hover:underline">
+                            <Link to="/discuss" className="text-accent hover:underline">
                                 Visit Discussions
-                            </a>
+                            </Link>
                         </div>
                     </div>
 
@@ -80,20 +73,22 @@ const ContactPage = () => {
                             <form onSubmit={handleSubmit} className="space-y-6">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
-                                        <label className="block text-sm font-medium mb-2">Name</label>
+                                        <label htmlFor="contact-name" className="block text-sm font-medium mb-2">Name <span className="text-error" aria-hidden="true">*</span></label>
                                         <input
                                             type="text"
                                             required
+                                            id="contact-name"
                                             value={formData.name}
                                             onChange={e => setFormData({ ...formData, name: e.target.value })}
                                             className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-medium mb-2">Email</label>
+                                        <label htmlFor="contact-email" className="block text-sm font-medium mb-2">Email <span className="text-error" aria-hidden="true">*</span></label>
                                         <input
                                             type="email"
                                             required
+                                            id="contact-email"
                                             value={formData.email}
                                             onChange={e => setFormData({ ...formData, email: e.target.value })}
                                             className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
@@ -102,22 +97,24 @@ const ContactPage = () => {
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-medium mb-2">Subject</label>
+                                    <label htmlFor="contact-subject" className="block text-sm font-medium mb-2">Subject <span className="text-error" aria-hidden="true">*</span></label>
                                     <input
                                         type="text"
                                         required
-                                        value={formData.subject}
+                                        id="contact-subject"
+                                            value={formData.subject}
                                         onChange={e => setFormData({ ...formData, subject: e.target.value })}
                                         className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-medium mb-2">Message</label>
+                                    <label htmlFor="contact-message" className="block text-sm font-medium mb-2">Message <span className="text-error" aria-hidden="true">*</span></label>
                                     <textarea
                                         required
                                         rows={6}
-                                        value={formData.message}
+                                        id="contact-message"
+                                            value={formData.message}
                                         onChange={e => setFormData({ ...formData, message: e.target.value })}
                                         className="w-full px-4 py-2 rounded-lg border border-input bg-background focus:ring-2 focus:ring-accent focus:outline-none resize-none"
                                     />

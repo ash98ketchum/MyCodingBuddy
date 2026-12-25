@@ -1,0 +1,25 @@
+Search for the first index whose value is at least the target. If that value is not the target, or there is none, the answer is [-1, -1]. The last position is one before the first index whose value is at least target + 1, so the same search works for both.
+
+**Complexity:** Time O(log n) after reading the input.
+
+```python
+import json
+nums = json.loads(input())
+target = int(input())
+
+def first_at_least(value):
+    low, high = 0, len(nums)
+    while low < high:
+        mid = (low + high) // 2
+        if nums[mid] < value:
+            low = mid + 1
+        else:
+            high = mid
+    return low
+
+start = first_at_least(target)
+if start == len(nums) or nums[start] != target:
+    print([-1, -1])
+else:
+    print([start, first_at_least(target + 1) - 1])
+```

@@ -1,0 +1,14 @@
+Store the servers in a dictionary from ip to name. For each command, remove the semicolon from the ip, look up the name, and print the line with the comment.
+
+**Complexity:** Time O(n + m).
+
+```python
+n, m = map(int, input().split())
+names = {}
+for _ in range(n):
+    name, ip = input().split()
+    names[ip] = name
+for _ in range(m):
+    command, ip = input().split()
+    print(command, ip, '#' + names[ip[:-1]])
+```

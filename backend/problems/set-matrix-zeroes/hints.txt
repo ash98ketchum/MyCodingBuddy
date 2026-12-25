@@ -1,0 +1,2 @@
+If you write zeros straight away, you can no longer tell them from the original ones.
+The first row and the first column can store which columns and rows must become 0.

@@ -1,0 +1,2 @@
+You get the last digit with % 10 and remove it with // 10.
+Check for overflow before you add the next digit, not after.

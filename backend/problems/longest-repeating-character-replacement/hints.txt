@@ -1,0 +1,2 @@
+Which letter would you keep in a window, and how many others must you change?
+A window works if its length minus its most frequent letter is at most k.

@@ -1,0 +1,17 @@
+Let p[r][c] be the sum of the first r rows and c columns. Build it from the three neighbours that are already known. A rectangle is the sum up to its lower right corner, minus the part above it, minus the part on its left, plus the corner that was subtracted twice.
+
+**Complexity:** Time O(mn) to prepare, then O(1) per query.
+
+```python
+import json
+import sys
+matrix = json.loads(input())
+rows, cols = len(matrix), len(matrix[0])
+p = [[0] * (cols + 1) for _ in range(rows + 1)]
+for r in range(rows):
+    for c in range(cols):
+        p[r + 1][c + 1] = matrix[r][c] + p[r][c + 1] + p[r + 1][c] - p[r][c]
+for _ in range(int(input())):
+    r1, c1, r2, c2 = map(int, sys.stdin.readline().split())
+    print(p[r2 + 1][c2 + 1] - p[r1][c2 + 1] - p[r2 + 1][c1] + p[r1][c1])
+```

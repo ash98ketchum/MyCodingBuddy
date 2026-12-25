@@ -5,7 +5,7 @@ services:
     runtime: node
     region: oregon
     plan: starter
-    buildCommand: cd backend && npm install && npm run prisma:generate && npm run build
+    buildCommand: cd backend && npm install --include=dev && npm run prisma:generate && npm run build
     startCommand: cd backend && npx prisma migrate deploy && npm start
     envVars:
       - key: NODE_ENV
@@ -29,6 +29,34 @@ services:
         sync: false
       - key: FRONTEND_URL
         value: https://codingbuddy-frontend.onrender.com
+      - key: JUDGE0_URL
+        sync: false
+      - key: JUDGE0_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
     healthCheckPath: /health
 
   # Worker Service
@@ -37,7 +65,7 @@ services:
     runtime: node
     region: oregon
     plan: starter
-    buildCommand: cd backend && npm install && npm run prisma:generate
+    buildCommand: cd backend && npm install --include=dev && npm run prisma:generate
     startCommand: cd backend && npx prisma migrate deploy && npm run worker
     envVars:
       - key: NODE_ENV
@@ -52,7 +80,20 @@ services:
           name: codingbuddy-redis
           property: connectionString
       - key: JWT_SECRET
-        sync: false
+        fromService:
+          type: web
+          name: codingbuddy-backend
+          envVarKey: JWT_SECRET
+      - key: JUDGE0_URL
+        fromService:
+          type: web
+          name: codingbuddy-backend
+          envVarKey: JUDGE0_URL
+      - key: JUDGE0_API_KEY
+        fromService:
+          type: web
+          name: codingbuddy-backend
+          envVarKey: JUDGE0_API_KEY
 
   # Frontend Static Site
   - type: web
@@ -74,7 +115,7 @@ services:
     name: codingbuddy-redis
     region: oregon
     plan: starter
-    maxmemoryPolicy: allkeys-lru
+    maxmemoryPolicy: noeviction
     ipAllowList: []
 
 databases:

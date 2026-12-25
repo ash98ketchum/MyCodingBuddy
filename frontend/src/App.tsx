@@ -1,82 +1,93 @@
 // frontend/src/App.tsx
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAuthStore } from './store';
 import { HelmetProvider } from 'react-helmet-async';
 
-// Pages
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import OAuthCallbackPage from './pages/OAuthCallbackPage';
 import HomePage from './pages/HomePage';
-import ProblemsPage from './pages/ProblemsPage';
-import ProblemPage from './pages/ProblemPage';
-import LeaderboardPage from './pages/LeaderboardPage';
-import ProfilePage from './pages/ProfilePage';
-import AdminDashboard from './pages/AdminDashboard';
-import CollegeDashboard from './pages/admin/CollegeDashboard';
-import ProgramDetails from './pages/admin/ProgramDetails';
-import DiscussPage from './pages/DiscussPage';
-import DiscussionDetailPage from './pages/DiscussionDetailPage';
-import AboutPage from './pages/AboutPage';
-import OptOutPage from './pages/OptOutPage';
-
-// Contest Pages
-import ContestsPage from './pages/Contests/ContestsPage';
-import ContestDetailPage from './pages/Contests/ContestDetailPage';
-import ContestProblemPage from './pages/Contests/ContestProblemPage';
-import ContestLeaderboardPage from './pages/Contests/ContestLeaderboardPage';
-
-// Admin Auth
-import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminProtectedRoute from './components/admin/AdminProtectedRoute';
 import { AdminLayout } from './components/admin/AdminLayout';
-import AssignProblemPage from './pages/admin/program/AssignProblemPage';
-import EODReportPage from './pages/admin/reports/EODReportPage';
-import CollegeDashboardPage from './pages/admin/college/CollegeDashboardPage';
-
-import AdminSubscriptionsPage from './pages/admin/AdminSubscriptionsPage';
-import EmailAutomationPage from './pages/admin/college/EmailAutomationPage';
-import AdminContestPage from './pages/admin/AdminContestPage';
-
-// Legal Pages
-import TermsPage from './pages/Legal/TermsPage';
-import PrivacyPage from './pages/Legal/PrivacyPage';
-import CodeOfConductPage from './pages/Legal/CodeOfConductPage';
-import LicensePage from './pages/Legal/LicensePage';
-
-// Support Pages
-import HelpPage from './pages/Support/HelpPage';
-import ContactPage from './pages/Support/ContactPage';
-import ReportPage from './pages/Support/ReportPage';
-import FeatureRequestPage from './pages/Support/FeatureRequestPage';
-import SupportUsPage from './pages/Support/SupportUsPage';
-
-// Resources Pages
-import DocsPage from './pages/Resources/DocsPage';
-import ApiDocsPage from './pages/Resources/ApiDocsPage';
-import TutorialsPage from './pages/Resources/TutorialsPage';
-import BlogPage from './pages/Resources/BlogPage';
-
-// Layout
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
+import { RememberLocation } from './services/returnTo';
+import { PageTitle } from './services/pageTitle';
+
+// Pages
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const OAuthCallbackPage = lazy(() => import('./pages/OAuthCallbackPage'));
+const ProblemsPage = lazy(() => import('./pages/ProblemsPage'));
+const ProblemPage = lazy(() => import('./pages/ProblemPage'));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+const UserPage = lazy(() => import('./pages/UserPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const CollegeDashboard = lazy(() => import('./pages/admin/CollegeDashboard'));
+const ProgramDetails = lazy(() => import('./pages/admin/ProgramDetails'));
+const DiscussPage = lazy(() => import('./pages/DiscussPage'));
+const DiscussionDetailPage = lazy(() => import('./pages/DiscussionDetailPage'));
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const OptOutPage = lazy(() => import('./pages/OptOutPage'));
+
+// Contest Pages
+const ContestsPage = lazy(() => import('./pages/Contests/ContestsPage'));
+const ContestDetailPage = lazy(() => import('./pages/Contests/ContestDetailPage'));
+const ContestProblemPage = lazy(() => import('./pages/Contests/ContestProblemPage'));
+const ContestLeaderboardPage = lazy(() => import('./pages/Contests/ContestLeaderboardPage'));
+
+// Admin Auth
+const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
+const AssignProblemPage = lazy(() => import('./pages/admin/program/AssignProblemPage'));
+const EODReportPage = lazy(() => import('./pages/admin/reports/EODReportPage'));
+const CollegeDashboardPage = lazy(() => import('./pages/admin/college/CollegeDashboardPage'));
+
+const AdminSubscriptionsPage = lazy(() => import('./pages/admin/AdminSubscriptionsPage'));
+const AdminProblemsPage = lazy(() => import('./pages/admin/AdminProblemsPage'));
+const AdminContestPage = lazy(() => import('./pages/admin/AdminContestPage'));
+
+// Legal Pages
+const TermsPage = lazy(() => import('./pages/Legal/TermsPage'));
+const PrivacyPage = lazy(() => import('./pages/Legal/PrivacyPage'));
+const CodeOfConductPage = lazy(() => import('./pages/Legal/CodeOfConductPage'));
+const LicensePage = lazy(() => import('./pages/Legal/LicensePage'));
+
+// Support Pages
+const HelpPage = lazy(() => import('./pages/Support/HelpPage'));
+const ContactPage = lazy(() => import('./pages/Support/ContactPage'));
+const ReportPage = lazy(() => import('./pages/Support/ReportPage'));
+const FeatureRequestPage = lazy(() => import('./pages/Support/FeatureRequestPage'));
+const SupportUsPage = lazy(() => import('./pages/Support/SupportUsPage'));
+
+// Resources Pages
+const DocsPage = lazy(() => import('./pages/Resources/DocsPage'));
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuthStore();
-  return isAuthenticated ? <>{children}</> : <Navigate to="/login" />;
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace state={{ signInRequired: true }} />;
 };
+
+const PageLoader = () => (
+  <div className="flex-1 flex items-center justify-center py-32" role="status" aria-label="Loading page">
+    <div className="w-10 h-10 rounded-full border-4 border-gray-200 border-t-accent animate-spin" />
+  </div>
+);
 
 function App() {
   return (
     <HelmetProvider>
       <BrowserRouter>
         <ScrollToTop />
+        <RememberLocation />
+        <PageTitle />
         <div className="min-h-screen bg-background flex flex-col">
           <Toaster
-            position="top-right"
+            position="bottom-left" // clear of the navigation bar and the Run and Submit buttons
             toastOptions={{
               duration: 3000,
               style: {
@@ -99,16 +110,20 @@ function App() {
             }}
           />
 
+          <Suspense fallback={<PageLoader />}>
           <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/opt-out/:token" element={<OptOutPage />} />
             <Route path="/auth/callback" element={<OAuthCallbackPage />} />
 
             {/* Admin Public Route */}
             <Route path="/admin/login" element={<AdminLoginPage />} />
 
-            {/* Protected Routes */}
             <Route
               path="/"
               element={
@@ -122,50 +137,50 @@ function App() {
             <Route
               path="/problems"
               element={
-                <PrivateRoute>
+                <>
                   <Navbar />
                   <ProblemsPage />
                   <Footer />
-                </PrivateRoute>
+                </>
               }
             />
             <Route
               path="/problems/:slug"
               element={
-                <PrivateRoute>
+                <>
                   <Navbar />
                   <ProblemPage />
-                </PrivateRoute>
+                </>
               }
             />
             <Route
               path="/leaderboard"
               element={
-                <PrivateRoute>
+                <>
                   <Navbar />
                   <LeaderboardPage />
                   <Footer />
-                </PrivateRoute>
+                </>
               }
             />
             <Route
               path="/discuss"
               element={
-                <PrivateRoute>
+                <>
                   <Navbar />
                   <DiscussPage />
                   <Footer />
-                </PrivateRoute>
+                </>
               }
             />
             <Route
               path="/discuss/:id"
               element={
-                <PrivateRoute>
+                <>
                   <Navbar />
                   <DiscussionDetailPage />
                   <Footer />
-                </PrivateRoute>
+                </>
               }
             />
             <Route
@@ -178,6 +193,8 @@ function App() {
                 </PrivateRoute>
               }
             />
+
+            <Route path="/users/:username" element={<><Navbar /><UserPage /><Footer /></>} />
 
             {/* Contest Routes */}
             <Route
@@ -247,9 +264,6 @@ function App() {
 
             {/* Resources */}
             <Route path="/docs" element={<><Navbar /><DocsPage /><Footer /></>} />
-            <Route path="/api-docs" element={<><Navbar /><ApiDocsPage /><Footer /></>} />
-            <Route path="/tutorials" element={<><Navbar /><TutorialsPage /><Footer /></>} />
-            <Route path="/blog" element={<><Navbar /><BlogPage /><Footer /></>} />
 
             {/* Admin Protected Routes */}
             <Route
@@ -269,10 +283,13 @@ function App() {
               <Route path="college/:collegeId" element={<CollegeDashboardPage />} />
               <Route path="subscriptions" element={<AdminSubscriptionsPage />} />
               <Route path="contests" element={<AdminContestPage />} />
-              <Route path="email" element={<EmailAutomationPage />} />
+              <Route path="problems" element={<AdminProblemsPage />} />
               <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
             </Route>
+
+            <Route path="*" element={<><Navbar /><NotFoundPage /><Footer /></>} />
           </Routes>
+          </Suspense>
         </div>
       </BrowserRouter>
     </HelmetProvider>

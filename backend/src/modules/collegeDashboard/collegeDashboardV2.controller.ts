@@ -1,176 +1,86 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import prisma from '../../config/database';
+import { AppError } from '../../middleware/error';
 import { AIReportService } from './aiReport.service';
 import { StudentKPIService } from './studentKPI.service';
 
-const prisma = new PrismaClient();
+const REPORT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const collegeDashboardV2Controller = {
-    // 1. GET /api/college/v2/:collegeId/dashboard
-    // Instantly loads KPIs from the pre-aggregated StudentAnalytics table
+    // 1. GET /api/admin/college/v2/:collegeId/dashboard
     getDashboardKPIs: async (req: Request, res: Response) => {
-        try {
-            const collegeId = req.params.collegeId as string;
+        const students = await StudentKPIService.getStudents(req.params.collegeId as string);
+        const kpis = students.map((s) => s.studentAnalytics);
 
-            // Using Prisma aggregation natively on the StudentAnalytics table
-            const stats = await (prisma as any).studentAnalytics.aggregate({
-                where: { student: { collegeId } },
-                _avg: {
-                    attemptEfficiency: true,
-                    difficultyScore: true,
-                    consistencyScore: true,
-                    integrityScore: true,
-                    avgSolveTime: true
-                },
-                _sum: {
-                    totalSolved: true
-                },
-                _count: {
-                    studentId: true
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        res.json({
+            success: true,
+            data: {
+                totalStudents: students.length,
+                activeToday: kpis.filter((k) => k.lastActiveAt && k.lastActiveAt >= today).length,
+                totalSolved: kpis.reduce((total, k) => total + k.totalSolved, 0),
+                averageKPIs: {
+                    efficiency: StudentKPIService.averageOf(kpis, 'attemptEfficiency'),
+                    difficulty: StudentKPIService.averageOf(kpis, 'difficultyScore'),
+                    consistency: StudentKPIService.averageOf(kpis, 'consistencyScore')
                 }
-            });
-
-            // Count Active Today (using pre-calculated lastActiveAt)
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            const activeToday = await (prisma as any).studentAnalytics.count({
-                where: {
-                    student: { collegeId },
-                    lastActiveAt: { gte: today }
-                }
-            });
-
-            res.json({
-                success: true,
-                data: {
-                    totalStudents: stats._count.studentId || 0,
-                    activeToday,
-                    totalSolved: stats._sum.totalSolved || 0,
-                    averageKPIs: {
-                        efficiency: stats._avg.attemptEfficiency || 0,
-                        difficulty: stats._avg.difficultyScore || 0,
-                        consistency: stats._avg.consistencyScore || 0,
-                        integrity: stats._avg.integrityScore || 100,
-                        solveTime: stats._avg.avgSolveTime || 0
-                    }
-                }
-            });
-        } catch (error) {
-            console.error('V2 KPI Error:', error);
-            res.status(500).json({ success: false, message: 'Failed to fetch KPI dashboard' });
-        }
+            }
+        });
     },
 
-    // 2. GET /api/college/v2/:collegeId/students
-    // Returns full list of students with their pre-calculated KPIs
+    // 2. GET /api/admin/college/v2/:collegeId/students
     getStudentsList: async (req: Request, res: Response) => {
-        try {
-            const collegeId = req.params.collegeId as string;
-            const students = await (prisma as any).collegeStudent.findMany({
-                where: { collegeId },
-                include: { studentAnalytics: true },
-                orderBy: { studentAnalytics: { totalSolved: 'desc' } }
-            });
-            res.json({ success: true, data: students });
-        } catch (error) {
-            console.error('V2 Students Error:', error);
-            res.status(500).json({ success: false, message: 'Failed to fetch students' });
-        }
+        res.json({ success: true, data: await StudentKPIService.getStudents(req.params.collegeId as string) });
     },
 
-    // 3. GET /api/college/v2/:collegeId/student/:studentId/report
-    // Fetches existing AI report, or requests one from Groq if it's missing/stale
+    // 3. GET /api/admin/college/v2/:collegeId/student/:studentId/report
+    // Returns the stored AI report, regenerating it when missing or older than 7 days
     getStudentAIReport: async (req: Request, res: Response) => {
-        try {
-            const studentId = req.params.studentId as string;
-
-            let student: any = await (prisma as any).collegeStudent.findUnique({
-                where: { id: studentId },
-                include: { aiReport: true }
-            });
-
-            if (!student) {
-                return res.status(404).json({ success: false, message: 'Student not found' });
-            }
-
-            // If report doesn't exist or is older than 7 days, regenerate it
-            const sevenDaysAgo = new Date();
-            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-            if (!student.aiReport || student.aiReport.generatedAt < sevenDaysAgo) {
-                // Ensure KPIs are up to date before asking AI
-                await StudentKPIService.updateStudentAnalytics(studentId);
-                // Call Groq AI
-                await AIReportService.generateStudentReport(studentId);
-
-                // Refetch
-                student = await (prisma as any).collegeStudent.findUnique({
-                    where: { id: studentId },
-                    include: { aiReport: true }
-                });
-            }
-
-            res.json({ success: true, data: student?.aiReport });
-        } catch (error: any) {
-            console.error('AI Report Error:', error);
-            res.status(500).json({ success: false, message: error.message || 'AI Generation Failed' });
+        const student = await prisma.collegeStudent.findFirst({
+            where: { id: req.params.studentId as string, collegeId: req.params.collegeId as string },
+            include: { aiReport: true }
+        });
+        if (!student) {
+            throw new AppError('Student not found', 404);
         }
+
+        const isFresh = student.aiReport && Date.now() - student.aiReport.generatedAt.getTime() < REPORT_MAX_AGE_MS;
+        if (isFresh) {
+            return res.json({ success: true, data: student.aiReport });
+        }
+
+        const [{ studentAnalytics }] = await StudentKPIService.getStudents(student.collegeId, student.id);
+        res.json({ success: true, data: await AIReportService.generateStudentReport(student.id, studentAnalytics) });
     },
 
-    // 4. GET /api/college/v2/:collegeId/section-performance
+    // 4. GET /api/admin/college/v2/:collegeId/section-performance
     getSectionPerformance: async (req: Request, res: Response) => {
-        try {
-            const collegeId = req.params.collegeId as string;
+        const students = await StudentKPIService.getStudents(req.params.collegeId as string);
+        const sections = [...new Set(students.map((s) => s.section).filter(Boolean))].sort();
 
-            // Group by section and average their metrics
-            const sectionData = await (prisma as any).collegeStudent.groupBy({
-                by: ['section'],
-                where: { collegeId, section: { not: null } },
-                _count: { id: true }
-            });
+        const data = sections.map((section) => {
+            const kpis = students.filter((s) => s.section === section).map((s) => s.studentAnalytics);
+            return {
+                section,
+                studentCount: kpis.length,
+                avgEfficiency: StudentKPIService.averageOf(kpis, 'attemptEfficiency'),
+                avgSolved: StudentKPIService.averageOf(kpis, 'totalSolved'),
+                avgConsistency: StudentKPIService.averageOf(kpis, 'consistencyScore')
+            };
+        });
 
-            // For detailed metric per section, we map through
-            const detailed = await Promise.all(sectionData.map(async (sec) => {
-                const sectionKpis = await (prisma as any).studentAnalytics.aggregate({
-                    where: { student: { collegeId, section: sec.section } },
-                    _avg: { attemptEfficiency: true, totalSolved: true, consistencyScore: true }
-                });
-                return {
-                    section: sec.section,
-                    studentCount: sec._count.id,
-                    avgEfficiency: sectionKpis._avg.attemptEfficiency || 0,
-                    avgSolved: sectionKpis._avg.totalSolved || 0,
-                    avgConsistency: sectionKpis._avg.consistencyScore || 0
-                };
-            }));
-
-            res.json({ success: true, data: detailed });
-        } catch (error) {
-            res.status(500).json({ success: false, message: 'Failed fetching section data' });
-        }
+        res.json({ success: true, data });
     },
 
-    // 5. GET /api/college/v2/:collegeId/at-risk
+    // 5. GET /api/admin/college/v2/:collegeId/at-risk
     getAtRiskStudents: async (req: Request, res: Response) => {
-        try {
-            const collegeId = req.params.collegeId as string;
-            // Define At-Risk: Low consistency OR low efficiency OR high plagiarism
-            const atRisk = await (prisma as any).studentAnalytics.findMany({
-                where: {
-                    student: { collegeId },
-                    OR: [
-                        { consistencyScore: { lt: 30 } },
-                        { attemptEfficiency: { lt: 20 } },
-                        { integrityScore: { lt: 70 } }
-                    ]
-                },
-                include: { student: true },
-                take: 50
-            });
-            res.json({ success: true, data: atRisk });
-        } catch (error) {
-            res.status(500).json({ success: false, message: 'Failed fetching at-risk pool' });
-        }
+        const students = await StudentKPIService.getStudents(req.params.collegeId as string);
+        const atRisk = students
+            .filter(({ studentAnalytics: k }) => k.consistencyScore < 30 || k.attemptEfficiency < 20)
+            .slice(0, 50);
+
+        res.json({ success: true, data: atRisk });
     }
 };

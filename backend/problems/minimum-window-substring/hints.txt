@@ -1,0 +1,2 @@
+Move the right end until the window contains everything. What can you do with the left end then?
+Count how many characters are still missing, so that you do not have to compare whole tables.

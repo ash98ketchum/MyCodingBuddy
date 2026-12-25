@@ -1,6 +1,9 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FileSpreadsheet, Loader2, CheckCircle2, AlertCircle, Clock, Send } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { API_URL } from '../../../services/config';
+import { useAdminAuthStore } from '../../../store/adminAuthStore';
 import { useEODReportStore } from '../../../store/eodReportStore';
 
 export const EODReportPage: React.FC = () => {
@@ -22,8 +25,26 @@ export const EODReportPage: React.FC = () => {
         return () => clearInterval(interval);
     }, [isGenerating, fetchStatus]);
 
-    const handleGenerate = () => {
-        generateReport();
+    const handleDownload = async () => {
+        try {
+            const res = await fetch(`${API_URL}/admin/reports/eod/download`, {
+                headers: { Authorization: `Bearer ${useAdminAuthStore.getState().token}` }
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                toast.error(body?.message || 'Failed to download the report');
+                return;
+            }
+
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `EOD_Report_${new Date().toISOString().split('T')[0]}.xlsx`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch {
+            toast.error('Could not reach the server');
+        }
     };
 
     return (
@@ -34,7 +55,7 @@ export const EODReportPage: React.FC = () => {
                     End-of-Day Reports
                 </h1>
                 <p className="text-gray-500">
-                    Trigger the automated EOD Excel Analytics generator containing Student Performance, AI Code Quality, and Integrity insights.
+                    An Excel report on today's assignments: what each student solved, and AI feedback on their code when it is configured. It is also emailed every midnight (IST).
                 </p>
             </div>
 
@@ -88,7 +109,7 @@ export const EODReportPage: React.FC = () => {
                                     <span className="text-gray-500 flex items-center gap-2">
                                         <AlertCircle className="w-4 h-4" /> System Status
                                     </span>
-                                    <span className={`font-medium ${statusMessage.includes('Failed') ? 'text-red-500' : 'text-blue-600'}`}>
+                                    <span className={`font-medium ${/failed|not/i.test(statusMessage) ? 'text-red-500' : 'text-blue-600'}`}>
                                         {statusMessage}
                                     </span>
                                 </div>
@@ -98,7 +119,7 @@ export const EODReportPage: React.FC = () => {
                         {/* Action Section */}
                         <div className="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-2xl border border-gray-100 md:min-w-[300px] gap-4">
                             <motion.button
-                                onClick={handleGenerate}
+                                onClick={generateReport}
                                 disabled={isGenerating}
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
@@ -124,48 +145,7 @@ export const EODReportPage: React.FC = () => {
                             </motion.button>
 
                             <motion.button
-                                onClick={async () => {
-                                    try {
-                                        const adminStorage = localStorage.getItem('admin-storage');
-                                        let token = '';
-                                        let adminCollegeId = '';
-                                        if (adminStorage) {
-                                            const parsed = JSON.parse(adminStorage);
-                                            token = parsed.state?.token;
-                                            adminCollegeId = parsed.state?.activeCollegeId || '';
-                                        }
-
-                                        // @ts-ignore: Vite env var
-                                        const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-
-                                        let downloadUrl = `${baseURL}/admin/reports/eod/download`;
-                                        if (adminCollegeId) {
-                                            downloadUrl += `?collegeId=${adminCollegeId}`;
-                                        }
-
-                                        const res = await fetch(downloadUrl, {
-                                            method: 'GET',
-                                            headers: {
-                                                'Authorization': `Bearer ${token}`
-                                            }
-                                        });
-
-                                        if (!res.ok) throw new Error('Failed to download report');
-
-                                        const blob = await res.blob();
-                                        const url = window.URL.createObjectURL(blob);
-                                        const a = document.createElement('a');
-                                        a.href = url;
-                                        a.download = `EOD_Report_${new Date().toISOString().split('T')[0]}.xlsx`;
-                                        document.body.appendChild(a);
-                                        a.click();
-                                        a.remove();
-                                        window.URL.revokeObjectURL(url);
-                                    } catch (err) {
-                                        console.error(err);
-                                        alert("Failed to download Excel Report.");
-                                    }
-                                }}
+                                onClick={handleDownload}
                                 disabled={isGenerating}
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
@@ -180,7 +160,7 @@ export const EODReportPage: React.FC = () => {
                             </motion.button>
 
                             <p className="mt-2 text-xs text-gray-500 text-center max-w-[200px]">
-                                Download directly or email securely to the admin address.
+                                Download it, or email it to the address in ADMIN_EMAIL.
                             </p>
                         </div>
 

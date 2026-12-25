@@ -1,26 +1,19 @@
 // frontend/src/components/TestResults.tsx
 import React, { useState } from 'react';
 import { CheckCircle, XCircle, ChevronDown, ChevronRight, Clock, Database, AlertTriangle, Terminal } from 'lucide-react';
-
-interface TestResult {
-    testCaseNumber: number;
-    input: string;
-    expectedOutput: string;
-    actualOutput?: string;
-    passed: boolean;
-    executionTime?: number;
-    memoryUsed?: number;
-    error?: string;
-}
+import { HiddenCaseNote, JudgeErrorNote } from '@/components/problem/ResultNotes';
+import { TestCaseResult } from '@/types';
 
 interface TestResultsProps {
     verdict: string;
     testCasesPassed: number;
     totalTestCases: number;
-    testResults?: TestResult[];
+    testResults?: TestCaseResult[] | null;
     executionTime?: number;
     memoryUsed?: number;
     errorMessage?: string;
+    judgeError?: boolean;
+    isSampleRun?: boolean;
 }
 
 const VERDICT_CONFIG: Record<string, { color: string; bg: string; border: string; icon: React.ReactNode; label: string }> = {
@@ -84,6 +77,8 @@ export const TestResults: React.FC<TestResultsProps> = ({
     executionTime,
     memoryUsed,
     errorMessage,
+    judgeError,
+    isSampleRun,
 }) => {
     const [expandedTests, setExpandedTests] = useState<Set<number>>(new Set([1]));
     const cfg = VERDICT_CONFIG[verdict] ?? DEFAULT_VERDICTCFG;
@@ -92,13 +87,20 @@ export const TestResults: React.FC<TestResultsProps> = ({
     const isWrongAnswer = verdict === 'WRONG_ANSWER';
 
     // Find the first failing test case for "Last Executed Input" display
-    const firstFailedTest = testResults?.find(t => !t.passed);
+    // Code that doesn't compile never reaches a test case
+    const cases = verdict === 'COMPILATION_ERROR' ? [] : testResults ?? [];
+    const firstFailedTest = cases.find(t => !t.passed);
 
     const toggleTest = (testNum: number) => {
         const next = new Set(expandedTests);
-        next.has(testNum) ? next.delete(testNum) : next.add(testNum);
+        if (!next.delete(testNum)) next.add(testNum);
         setExpandedTests(next);
     };
+
+    if (judgeError) return <JudgeErrorNote message={errorMessage} />;
+
+    const customRun = cases.find(t => t.custom);
+    const label = verdict !== 'ACCEPTED' || !isSampleRun ? cfg.label : customRun ? 'Finished' : 'Sample tests passed';
 
     return (
         <div className="space-y-3 font-mono text-sm">
@@ -107,22 +109,25 @@ export const TestResults: React.FC<TestResultsProps> = ({
                 <div className="flex items-center gap-3">
                     {cfg.icon}
                     <div>
-                        <p className={`font-bold text-base ${cfg.color}`}>{cfg.label}</p>
-                        {!isErrorVerdict && (
+                        <p className={`font-bold text-base ${cfg.color}`}>{label}</p>
+                        {customRun ? (
+                            <p className="text-xs text-gray-500 mt-0.5 font-sans">Run with your own input</p>
+                        ) : !isErrorVerdict && (
                             <p className="text-xs text-gray-500 mt-0.5 font-sans">
-                                {testCasesPassed} / {totalTestCases} test cases passed
+                                {testCasesPassed} / {totalTestCases} {isSampleRun ? 'sample ' : ''}test cases passed
+                                {isSampleRun && verdict === 'ACCEPTED' && '. Submit to run every test.'}
                             </p>
                         )}
                     </div>
                 </div>
 
-                {verdict === 'ACCEPTED' && executionTime && (
+                {verdict === 'ACCEPTED' && executionTime != null && (
                     <div className="flex items-center gap-4 text-xs text-gray-400 font-sans">
                         <span className="flex items-center gap-1.5">
                             <Clock size={13} />
-                            {executionTime}ms
+                            {Math.round(executionTime)}ms
                         </span>
-                        {memoryUsed && (
+                        {memoryUsed != null && (
                             <span className="flex items-center gap-1.5">
                                 <Database size={13} />
                                 {(memoryUsed / 1024).toFixed(1)}MB
@@ -147,8 +152,18 @@ export const TestResults: React.FC<TestResultsProps> = ({
                 </div>
             )}
 
+            {/* ── Custom input run ── */}
+            {customRun && (
+                <div className="rounded-lg border border-gray-700/50 bg-[#1a1d23] overflow-hidden">
+                    <p className="px-3 py-2 border-b border-gray-700/50 text-xs font-semibold text-gray-400 uppercase tracking-wider font-sans">Output</p>
+                    <pre className="px-4 py-3 text-xs text-gray-200 whitespace-pre-wrap overflow-x-auto">{customRun.actualOutput || '(empty)'}</pre>
+                </div>
+            )}
+
+            {!customRun && firstFailedTest?.hidden && <HiddenCaseNote testCaseNumber={firstFailedTest.testCaseNumber} />}
+
             {/* ── Last Executed Input (like LeetCode) ── */}
-            {isErrorVerdict && firstFailedTest && (
+            {isErrorVerdict && firstFailedTest && !firstFailedTest.hidden && (
                 <div className="rounded-lg border border-gray-700/50 bg-[#1a1d23] overflow-hidden">
                     <div className="px-3 py-2 border-b border-gray-700/50 flex items-center justify-between">
                         <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider font-sans">
@@ -163,7 +178,7 @@ export const TestResults: React.FC<TestResultsProps> = ({
             )}
 
             {/* ── WRONG_ANSWER: show expected vs actual ── */}
-            {isWrongAnswer && firstFailedTest && (
+            {isWrongAnswer && firstFailedTest && !firstFailedTest.hidden && (
                 <div className="space-y-2">
                     <div className="rounded-lg border border-gray-700/50 bg-[#1a1d23] overflow-hidden">
                         <div className="px-3 py-2 border-b border-gray-700/50">
@@ -189,13 +204,13 @@ export const TestResults: React.FC<TestResultsProps> = ({
             )}
 
             {/* ── All Test Cases accordion (collapsible) ── */}
-            {(testResults ?? []).length > 0 && (
+            {!customRun && cases.length > 0 && (
                 <div className="space-y-1.5">
                     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider font-sans px-1">
                         Test Cases ({testCasesPassed}/{totalTestCases} passed)
                     </p>
 
-                    {(testResults ?? []).map((test) => (
+                    {cases.map((test) => (
                         <div
                             key={test.testCaseNumber}
                             className="border border-gray-700/50 rounded-lg overflow-hidden"
@@ -219,7 +234,7 @@ export const TestResults: React.FC<TestResultsProps> = ({
                                 </div>
                                 <div className="flex items-center gap-3">
                                     {test.executionTime != null && (
-                                        <span className="text-xs text-gray-600 font-sans">{test.executionTime}ms</span>
+                                        <span className="text-xs text-gray-600 font-sans">{Math.round(test.executionTime)}ms</span>
                                     )}
                                     {expandedTests.has(test.testCaseNumber)
                                         ? <ChevronDown size={14} className="text-gray-600" />
@@ -227,7 +242,10 @@ export const TestResults: React.FC<TestResultsProps> = ({
                                 </div>
                             </button>
 
-                            {expandedTests.has(test.testCaseNumber) && (
+                            {expandedTests.has(test.testCaseNumber) && test.hidden && (
+                                <HiddenCaseNote testCaseNumber={test.testCaseNumber} />
+                            )}
+                            {expandedTests.has(test.testCaseNumber) && !test.hidden && (
                                 <div className="px-4 py-3 space-y-2.5 bg-[#0F1115] border-t border-gray-700/50">
                                     <div>
                                         <p className="text-xs font-semibold text-gray-500 mb-1 font-sans uppercase tracking-wider">Input</p>

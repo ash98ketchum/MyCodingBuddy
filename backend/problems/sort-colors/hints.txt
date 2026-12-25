@@ -1,0 +1,2 @@
+There are only three values. Where do the zeros go, and where the twos?
+Keep three areas: zeros on the left, twos on the right, and the part you have not looked at yet.

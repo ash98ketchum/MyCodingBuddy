@@ -1,0 +1,2 @@
+Counting "exactly k" directly is hard. Is "at most k" easier?
+Exactly k = (at most k) - (at most k - 1).

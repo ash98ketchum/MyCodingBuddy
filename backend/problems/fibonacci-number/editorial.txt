@@ -1,0 +1,11 @@
+Start with 0 and 1 and move forward n times: the new pair is (b, a + b). Plain recursion also gives the right answer, but it calculates the same values again and again.
+
+**Complexity:** Time O(n), memory O(1).
+
+```python
+n = int(input())
+a, b = 0, 1
+for _ in range(n):
+    a, b = b, a + b
+print(a)
+```

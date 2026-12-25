@@ -1,0 +1,2 @@
+If you know the total and the left sum, you know the right sum.
+right = total - left - nums[i]

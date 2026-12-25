@@ -1,0 +1,19 @@
+The sum from i to j is a multiple of k exactly when the prefix sums before i and after j leave the same remainder. Store the first position of each remainder. If the same remainder comes up again at least two positions later, there is a good subarray. The empty prefix has remainder 0 at position 0.
+
+**Complexity:** Time O(n), memory O(min(n, k)).
+
+```python
+import json
+nums = json.loads(input())
+k = int(input())
+first = {0: 0}
+remainder, found = 0, False
+for i, x in enumerate(nums, 1):
+    remainder = (remainder + x) % k
+    if remainder not in first:
+        first[remainder] = i
+    elif i - first[remainder] >= 2:
+        found = True
+        break
+print('true' if found else 'false')
+```

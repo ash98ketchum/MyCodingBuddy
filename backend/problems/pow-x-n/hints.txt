@@ -1,0 +1,2 @@
+n multiplications are too many. How do you get x^10 from x^5?
+A negative exponent means 1 / x with the positive exponent.

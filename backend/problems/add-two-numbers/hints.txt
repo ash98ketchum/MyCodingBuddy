@@ -1,0 +1,2 @@
+The first digits are the ones. Add them just as you do on paper.
+What do you do with the carry when one list is shorter, or when both have ended?

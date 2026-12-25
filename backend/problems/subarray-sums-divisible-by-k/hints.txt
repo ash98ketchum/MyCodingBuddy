@@ -1,0 +1,2 @@
+When is the difference of two prefix sums divisible by k?
+In many languages -1 % 5 is -1. Make sure that remainders are not negative.

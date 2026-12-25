@@ -8,38 +8,44 @@ datasource db {
 }
 
 model User {
-  id               String               @id @default(cuid())
-  username         String               @unique
-  email            String               @unique
-  password         String?
-  googleId         String?              @unique
-  githubId         String?              @unique
-  fullName         String?
-  role             Role                 @default(USER)
-  planType         PlanType             @default(FREE)
-  rating           Int?
-  streak           Int?
-  lastSolvedAt     DateTime?
-  avatar           String?
-  bio              String?
-  country          String?
-  organization     String?
-  githubUrl        String?
-  linkedinUrl      String?
-  websiteUrl       String?
-  isVerified       Boolean              @default(false)
-  isPremium        Boolean              @default(false)
-  premiumExpiresAt DateTime?
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
-  comments         Comment[]
-  contests         ContestParticipant[]
-  discussions      Discussion[]
-  problems         Problem[]            @relation("CreatedProblems")
-  submissions      Submission[]
-  votes            Vote[]
-  reactions        Reaction[]
-  collegeAdmin     CollegeAdmin?
+  id                  String               @id @default(cuid())
+  username            String               @unique
+  email               String               @unique
+  password            String?
+  googleId            String?              @unique
+  githubId            String?              @unique
+  fullName            String?
+  role                Role                 @default(USER)
+  planType            PlanType             @default(FREE)
+  rating              Int?
+  streak              Int?
+  lastSolvedAt        DateTime?
+  avatar              String?
+  bio                 String?
+  country             String?
+  organization        String?
+  githubUrl           String?
+  linkedinUrl         String?
+  websiteUrl          String?
+  isVerified          Boolean              @default(false)
+  isPremium           Boolean              @default(false)
+  premiumExpiresAt    DateTime?
+  notificationsSeenAt DateTime             @default(now())
+  /// Whether bio, country and organization appear on the public profile
+  showDetails         Boolean              @default(false)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  comments            Comment[]
+  contests            ContestParticipant[]
+  discussions         Discussion[]
+  problems            Problem[]            @relation("CreatedProblems")
+  submissions         Submission[]
+  votes               Vote[]
+  reactions           Reaction[]
+  collegeAdmin        CollegeAdmin?
+  bookmarks           Bookmark[]
+  solutionViews       SolutionView[]
+  ratingRecords       RatingRecord[]
 
   @@index([username])
   @@index([email])
@@ -47,37 +53,76 @@ model User {
 }
 
 model Problem {
-  id              String           @id @default(cuid())
-  title           String
-  slug            String           @unique
-  description     String
-  difficulty      Difficulty
-  rating          Int              @default(1200)
-  tags            String[]
-  sampleInput     String
-  sampleOutput    String
-  explanation     String?
-  constraints     String?
-  timeLimit       Int              @default(2000)
-  memoryLimit     Int              @default(256)
-  isFree          Boolean          @default(true)
-  isPremium       Boolean          @default(false)
-  acceptedCount   Int              @default(0)
-  submissionCount Int              @default(0)
-  createdById     String
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  contests        ContestProblem[]
-  discussions     Discussion[]
-  createdBy       User             @relation("CreatedProblems", fields: [createdById], references: [id])
-  submissions     Submission[]
-  testCases       TestCase[]
-  collegeProblems CollegeProblem[]
+  id               String            @id @default(cuid())
+  title            String
+  slug             String            @unique
+  description      String
+  difficulty       Difficulty
+  rating           Int               @default(1200)
+  tags             String[]
+  sampleInput      String
+  sampleOutput     String
+  explanation      String?
+  constraints      String?
+  timeLimit        Int               @default(2000)
+  memoryLimit      Int               @default(256)
+  isFree           Boolean           @default(true)
+  isPremium        Boolean           @default(false)
+  acceptedCount    Int               @default(0)
+  submissionCount  Int               @default(0)
+  createdById      String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  /// Empty while the problem is hidden. It is filled in when its first contest starts.
+  publicAt         DateTime?         @default(now())
+  contests         ContestProblem[]
+  discussions      Discussion[]
+  createdBy        User              @relation("CreatedProblems", fields: [createdById], references: [id])
+  submissions      Submission[]
+  testCases        TestCase[]
+  collegeProblems  CollegeProblem[]
   dailyAssignments DailyAssignment[]
+  bookmarks        Bookmark[]
+  solutionViews    SolutionView[]
 
   @@index([difficulty])
   @@index([rating])
   @@index([createdById])
+}
+
+/// A problem saved for later
+model Bookmark {
+  userId    String
+  problemId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  @@index([problemId])
+}
+
+/// Who opened a problem's solution. Solving it afterwards does not raise the rating
+model SolutionView {
+  userId    String
+  problemId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  @@index([problemId])
+}
+
+/// The rating a user had after each change
+model RatingRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  rating    Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model TestCase {
@@ -113,6 +158,7 @@ model Submission {
   stdout          String?
   stderr          String?
   compileOutput   String?
+  isSampleRun     Boolean  @default(false)
   createdAt       DateTime @default(now())
   contest         Contest? @relation(fields: [contestId], references: [id])
   problem         Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
@@ -125,25 +171,25 @@ model Submission {
 }
 
 model Contest {
-  id           String               @id @default(cuid())
-  title        String
-  slug         String               @unique
-  description  String?
-  startTime    DateTime
-  endTime      DateTime
-  duration     Int
-  contestType  ContestType          @default(CUSTOM)
-  status       ContestStatus        @default(UPCOMING)
-  bannerImage  String?
-  isPublic     Boolean              @default(true)
-  isPremium    Boolean              @default(false)
-  ratingChange Boolean              @default(true)
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
-  participants    ContestParticipant[]
-  problems        ContestProblem[]
-  submissions     Submission[]
-  announcements   ContestAnnouncement[]
+  id            String                @id @default(cuid())
+  title         String
+  slug          String                @unique
+  description   String?
+  startTime     DateTime
+  endTime       DateTime
+  duration      Int
+  contestType   ContestType           @default(CUSTOM)
+  status        ContestStatus         @default(UPCOMING)
+  bannerImage   String?
+  isPublic      Boolean               @default(true)
+  isPremium     Boolean               @default(false)
+  ratingChange  Boolean               @default(true)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  participants  ContestParticipant[]
+  problems      ContestProblem[]
+  submissions   Submission[]
+  announcements ContestAnnouncement[]
 
   @@index([startTime])
   @@index([slug])
@@ -177,6 +223,7 @@ model ContestParticipant {
   bannedReason   String?
   startedAt      DateTime?
   registeredAt   DateTime  @default(now())
+  reminderSentAt DateTime?
   contest        Contest   @relation(fields: [contestId], references: [id], onDelete: Cascade)
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -196,23 +243,23 @@ model ContestAnnouncement {
 }
 
 model Discussion {
-  id        String    @id @default(cuid())
+  id        String     @id @default(cuid())
   problemId String?
   userId    String
   title     String
   content   String
-  tags      String    @default("")
-  upvotes   Int       @default(0)
-  downvotes Int       @default(0)
-  viewCount Int       @default(0)
-  isPinned  Boolean   @default(false)
-  isClosed  Boolean   @default(false)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  tags      String     @default("")
+  upvotes   Int        @default(0)
+  downvotes Int        @default(0)
+  viewCount Int        @default(0)
+  isPinned  Boolean    @default(false)
+  isClosed  Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
   comments  Comment[]
   reactions Reaction[]
-  problem   Problem?  @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem   Problem?   @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   votes     Vote[]
 
   @@index([userId])
@@ -235,6 +282,7 @@ model Comment {
   parent       Comment?   @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies      Comment[]  @relation("CommentReplies")
   reactions    Reaction[]
+  votes        Vote[]
 
   @@index([userId])
   @@index([discussionId])
@@ -244,7 +292,7 @@ model Comment {
 model Reaction {
   id           String      @id @default(cuid())
   userId       String
-  type         String      @default("LIKE")
+  emoji        String
   discussionId String?
   commentId    String?
   createdAt    DateTime    @default(now())
@@ -252,23 +300,27 @@ model Reaction {
   discussion   Discussion? @relation(fields: [discussionId], references: [id], onDelete: Cascade)
   comment      Comment?    @relation(fields: [commentId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, discussionId])
-  @@unique([userId, commentId])
+  @@unique([userId, discussionId, emoji])
+  @@unique([userId, commentId, emoji])
   @@index([discussionId])
   @@index([commentId])
 }
 
 model Vote {
-  id           String     @id @default(cuid())
+  id           String      @id @default(cuid())
   userId       String
-  discussionId String
+  discussionId String?
+  commentId    String?
   value        Int
-  createdAt    DateTime   @default(now())
-  discussion   Discussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  discussion   Discussion? @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  comment      Comment?    @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, discussionId])
+  @@unique([userId, commentId])
   @@index([discussionId])
+  @@index([commentId])
 }
 
 model Payment {
@@ -339,6 +391,15 @@ enum ContestStatus {
 // COLLEGE PROGRAM (ADMIN-ONLY MODULE)
 // ==========================================
 
+model Program {
+  id          String   @id
+  name        String
+  description String?
+  startDate   DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
 model ProgramStudent {
   id        String   @id @default(cuid())
   email     String   @unique
@@ -346,7 +407,7 @@ model ProgramStudent {
   programId String   @default("COLLEGE_2026")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
+
   assignments DailyAssignment[]
 
   @@index([email])
@@ -363,8 +424,8 @@ model DailyAssignment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  student   ProgramStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  problem   Problem        @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  student ProgramStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  problem Problem        @relation(fields: [problemId], references: [id], onDelete: Cascade)
 
   @@index([programId])
   @@index([studentId])
@@ -377,14 +438,14 @@ model DailyAssignment {
 // ==========================================
 
 model College {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   name             String
-  domain           String?  @unique
-  subscriptionPlan PlanType @default(FREE)
+  domain           String?   @unique
+  subscriptionPlan PlanType  @default(FREE)
   subscriptionEnd  DateTime?
-  isActive         Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   students    CollegeStudent[]
   assignments CollegeAssignment[]
@@ -399,8 +460,8 @@ model CollegeAdmin {
   collegeId String
   createdAt DateTime @default(now())
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  college   College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
 
   @@index([collegeId])
 }
@@ -418,19 +479,19 @@ model CollegeProblem {
 }
 
 model CollegeStudent {
-  id        String   @id @default(cuid())
-  collegeId String
-  email     String   @unique
-  name      String
-  section     String?
-  rollNumber  String?
-  joinedAt  DateTime @default(now())
+  id         String   @id @default(cuid())
+  collegeId  String
+  email      String   @unique
+  name       String
+  section    String?
+  rollNumber String?
+  joinedAt   DateTime @default(now())
 
-  college     College             @relation(fields: [collegeId], references: [id], onDelete: Cascade)
-  assignments CollegeAssignment[]
-  analytics   CollegeSubmissionAnalytics[]
+  college          College                      @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  assignments      CollegeAssignment[]
+  analytics        CollegeSubmissionAnalytics[]
   studentAnalytics StudentAnalytics?
-  aiReport    AIStudentReport?
+  aiReport         AIStudentReport?
 
   @@index([collegeId])
   @@index([email])
@@ -438,13 +499,13 @@ model CollegeStudent {
 }
 
 model CollegeAssignment {
-  id        String   @id @default(cuid())
-  collegeId String
-  studentId String
-  problemId String
-  status    String   @default("PENDING") // PENDING, COMPLETED, FAILED
-  assignedAt DateTime @default(now())
-  dueDate   DateTime?
+  id         String    @id @default(cuid())
+  collegeId  String
+  studentId  String
+  problemId  String
+  status     String    @default("PENDING") // PENDING, COMPLETED, FAILED
+  assignedAt DateTime  @default(now())
+  dueDate    DateTime?
 
   college College        @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   student CollegeStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -459,7 +520,7 @@ model CollegeSubmissionAnalytics {
   id             String   @id @default(cuid())
   studentId      String
   problemId      String
-  submissionId   String?  // Optional link to actual submission if needed
+  submissionId   String? // Optional link to actual submission if needed
   isAccepted     Boolean  @default(false)
   executionTime  Int?
   memoryUsed     Int?
@@ -498,15 +559,15 @@ model StudentAnalytics {
 }
 
 model AIStudentReport {
-  id               String   @id @default(cuid())
-  studentId        String   @unique
-  summary          String   
+  id               String     @id @default(cuid())
+  studentId        String     @unique
+  summary          String
   strengths        String[]
   weaknesses       String[]
-  improvementPlan  String   
+  improvementPlan  String
   recommendedDiff  Difficulty @default(EASY)
-  integrityContext String   
-  generatedAt      DateTime @default(now())
+  integrityContext String
+  generatedAt      DateTime   @default(now())
 
   student CollegeStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }

@@ -1,0 +1,2 @@
+Adding up k planks for every start is too slow. What changes when the window moves by one plank?
+One plank enters on the right and one leaves on the left.

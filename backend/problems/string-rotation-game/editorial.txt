@@ -1,0 +1,11 @@
+Read the string as a circle and count the neighbours that differ, including last and first. The cut separates one more pair. If some neighbours in the circle are equal, cut there and gain a block: the score is that count + 1. If all n neighbours differ, the score is n. So the answer is min(n, count + 1).
+
+**Complexity:** Time O(n) per test case.
+
+```python
+for _ in range(int(input())):
+    n = int(input())
+    s = input().strip()
+    changes = sum(s[i] != s[i - 1] for i in range(n))
+    print(min(n, changes + 1))
+```

@@ -1,0 +1,9 @@
+Gather everything in the centre. A figure in ring d needs exactly d moves, because a diagonal step counts as one. Ring d has 8 * d cells, so the answer is the sum of 8 * d * d for d from 1 to (n - 1) / 2. With k = (n - 1) / 2 that sum is 8 * k * (k + 1) * (2k + 1) / 6. The result needs a 64-bit integer.
+
+**Complexity:** Time O(1) per test case.
+
+```python
+for _ in range(int(input())):
+    k = int(input()) // 2
+    print(8 * k * (k + 1) * (2 * k + 1) // 6)
+```

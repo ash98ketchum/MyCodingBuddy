@@ -1,0 +1,16 @@
+A subarray ending here has the sum k if the prefix before it has the sum s - k. Count how often each prefix sum has appeared and add the count of s - k at every position. Start with one empty prefix of sum 0.
+
+**Complexity:** Time O(n), memory O(n).
+
+```python
+import json
+nums = json.loads(input())
+k = int(input())
+seen = {0: 1}
+total = result = 0
+for x in nums:
+    total += x
+    result += seen.get(total - k, 0)
+    seen[total] = seen.get(total, 0) + 1
+print(result)
+```

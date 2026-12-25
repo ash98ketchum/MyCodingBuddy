@@ -1,6 +1,6 @@
 // frontend/src/components/Footer.tsx
 import { Link } from 'react-router-dom';
-import { Github, Linkedin, Twitter, Mail, Code2, MessageSquare, TrendingUp } from 'lucide-react';
+import { Code2 } from 'lucide-react';
 
 const Footer = () => {
     const currentYear = new Date().getFullYear();
@@ -8,15 +8,14 @@ const Footer = () => {
     const footerLinks = {
         platform: [
             { name: 'Problems', path: '/problems' },
+            { name: 'Contests', path: '/contests' },
             { name: 'Discuss', path: '/discuss' },
             { name: 'Leaderboard', path: '/leaderboard' },
             { name: 'About', path: '/about' },
         ],
         resources: [
             { name: 'Documentation', path: '/docs' },
-            { name: 'API Reference', path: '/api-docs' },
-            { name: 'Tutorials', path: '/tutorials' },
-            { name: 'Blog', path: '/blog' },
+            { name: 'Support Us', path: '/support-us' },
         ],
         support: [
             { name: 'Help Center', path: '/help' },
@@ -32,13 +31,6 @@ const Footer = () => {
         ],
     };
 
-    const socialLinks = [
-        { icon: Github, href: 'https://github.com', label: 'GitHub' },
-        { icon: Linkedin, href: 'https://linkedin.com', label: 'LinkedIn' },
-        { icon: Twitter, href: 'https://twitter.com', label: 'Twitter' },
-        { icon: Mail, href: 'mailto:contact@codingbuddy.com', label: 'Email' },
-    ];
-
     return (
         <footer className="bg-white dark:bg-dark-900 border-t border-gray-200 dark:border-dark-700 mt-auto">
             <div className="container-custom py-12">
@@ -53,23 +45,8 @@ const Footer = () => {
                             </span>
                         </Link>
                         <p className="text-sm text-text-secondary mb-4">
-                            Master algorithms, ace interviews, and level up your coding skills with our comprehensive platform.
+                            Practice coding problems, join contests and talk through solutions.
                         </p>
-                        {/* Social Links */}
-                        <div className="flex gap-3">
-                            {socialLinks.map((social) => (
-                                <a
-                                    key={social.label}
-                                    href={social.href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="p-2 rounded-lg bg-gray-100 dark:bg-dark-800 hover:bg-accent hover:text-white dark:hover:bg-accent transition-colors"
-                                    aria-label={social.label}
-                                >
-                                    <social.icon size={18} />
-                                </a>
-                            ))}
-                        </div>
                     </div>
 
                     {/* Platform Links */}
@@ -141,39 +118,8 @@ const Footer = () => {
                     </div>
                 </div>
 
-                {/* Stats Section */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-6 border-y border-gray-200 dark:border-dark-700 mb-6">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-accent/10 text-accent">
-                            <Code2 size={20} />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-text-primary">500+</p>
-                            <p className="text-xs text-text-secondary">Coding Problems</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-secondary/10 text-secondary">
-                            <MessageSquare size={20} />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-text-primary">10K+</p>
-                            <p className="text-xs text-text-secondary">Active Discussions</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-success/10 text-success">
-                            <TrendingUp size={20} />
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-text-primary">50K+</p>
-                            <p className="text-xs text-text-secondary">Solutions Submitted</p>
-                        </div>
-                    </div>
-                </div>
-
                 {/* Bottom Bar */}
-                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-sm text-text-secondary">
+                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-6 border-t border-gray-200 text-sm text-text-secondary">
                     <p>
                         © {currentYear} CodingBuddy. All rights reserved.
                     </p>

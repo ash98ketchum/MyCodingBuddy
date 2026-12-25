@@ -1,0 +1,12 @@
+There are always more factors 2 than 5, so count the fives. n // 5 numbers contain at least one, n // 25 contain a second one, n // 125 a third, and so on. The sum is the answer, and n! itself is never needed.
+
+**Complexity:** Time O(log n).
+
+```python
+n = int(input())
+zeroes = 0
+while n:
+    n //= 5
+    zeroes += n
+print(zeroes)
+```

@@ -21,10 +21,10 @@ export const CollegeProblemAnalytics: React.FC = () => {
                                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center">
                                     {idx + 1}
                                 </span>
-                                <span className="font-medium text-gray-700 truncate w-40">{p.problemId}</span>
+                                <span className="font-medium text-gray-700 truncate w-40" title={p.title}>{p.title}</span>
                             </div>
                             <div className="flex gap-4 text-sm">
-                                <span className="text-gray-500 text-xs">AC: <b className="text-gray-900 text-sm">{p.solves}</b></span>
+                                <span className="text-gray-500 text-xs">Solved by: <b className="text-gray-900 text-sm">{p.solves}</b></span>
                                 <span className="text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-md text-xs">{p.solveRate}% Rate</span>
                             </div>
                         </div>
@@ -47,10 +47,10 @@ export const CollegeProblemAnalytics: React.FC = () => {
                                 <span className="flex-shrink-0 w-6 h-6 rounded-full bg-red-100 text-red-700 text-xs font-bold flex items-center justify-center">
                                     {idx + 1}
                                 </span>
-                                <span className="font-medium text-gray-700 truncate w-40">{p.problemId}</span>
+                                <span className="font-medium text-gray-700 truncate w-40" title={p.title}>{p.title}</span>
                             </div>
                             <div className="flex gap-4 text-sm">
-                                <span className="text-gray-500 text-xs">Fails: <b className="text-gray-900 text-sm">{p.attempts - p.solves}</b></span>
+                                <span className="text-gray-500 text-xs">Not solved by: <b className="text-gray-900 text-sm">{p.attempts - p.solves}</b></span>
                                 <span className="text-red-600 font-bold bg-red-100 px-2 py-0.5 rounded-md text-xs">{100 - p.solveRate}% Rate</span>
                             </div>
                         </div>

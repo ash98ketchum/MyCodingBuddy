@@ -1,0 +1,14 @@
+Boyer-Moore voting: keep a candidate and a counter. The same number raises the counter, another number lowers it, and at 0 the next number becomes the candidate. The majority element cannot be cancelled out completely, so it is the final candidate.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+count = 0
+for x in nums:
+    if count == 0:
+        candidate = x
+    count += 1 if x == candidate else -1
+print(candidate)
+```

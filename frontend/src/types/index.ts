@@ -12,7 +12,12 @@ export interface User {
   bio?: string;
   country?: string;
   organization?: string;
+  /** Whether bio, country and organization appear on the public page. */
+  showDetails?: boolean;
+  /** False for accounts that only sign in with Google or GitHub. */
+  hasPassword?: boolean;
   isPremium: boolean;
+  needsEmailVerification?: boolean;
   createdAt: string;
   solvedStats?: {
     easy: number;
@@ -42,6 +47,12 @@ export interface Problem {
   submissionCount: number;
   createdAt: string;
   testCases?: TestCase[];
+  hints?: string[];
+  hasEditorial?: boolean;
+  /** Only administrators receive hidden problems. */
+  isHidden?: boolean;
+  /** Set while a running contest uses this problem. */
+  liveContest?: { title: string; slug: string; order: number; endTime: string } | null;
 }
 
 export interface TestCase {
@@ -50,6 +61,21 @@ export interface TestCase {
   expectedOutput: string;
   isSample: boolean;
   isHidden: boolean;
+}
+
+export interface TestCaseResult {
+  testCaseNumber: number;
+  passed: boolean;
+  executionTime?: number;
+  memoryUsed?: number;
+  /** Hidden cases come without input and output. */
+  hidden?: boolean;
+  /** A run against the user's own input has no expected output. */
+  custom?: boolean;
+  input?: string;
+  expectedOutput?: string;
+  actualOutput?: string;
+  error?: string;
 }
 
 export interface Submission {
@@ -65,7 +91,10 @@ export interface Submission {
   testCasesPassed: number;
   totalTestCases: number;
   errorMessage?: string;
-  testResults?: any;
+  testResults?: TestCaseResult[] | null;
+  isSampleRun?: boolean;
+  /** The judge failed, so the verdict says nothing about the code. */
+  judgeError?: boolean;
   createdAt: string;
   problem?: {
     id: string;
@@ -105,12 +134,11 @@ export interface Contest {
 }
 
 export interface LeaderboardEntry {
-  rank: number;
+  /** Shared by people with the same rating; null without a rating. */
+  rank: number | null;
   id: string;
   username: string;
-  fullName?: string;
-  rating: number;
-  country?: string;
+  rating: number | null;
   avatar?: string;
   problemsSolved: number;
 }
@@ -141,16 +169,46 @@ export interface ApiResponse<T = any> {
   errors?: any[];
 }
 
-// export interface PaginatedResponse<T> {
-//   success: boolean;
-//   data: T[];
-//   pagination: {
-//     page: number;
-//     limit: number;
-//     total: number;
-//     pages: number;
-//   };
-// }
+export interface PublicProfile {
+  id: string;
+  username: string;
+  rating: number | null;
+  rank: number | null;
+  createdAt: string;
+  solvedStats: { easy: number; medium: number; hard: number; total: number };
+  details: { bio: string | null; country: string | null; organization: string | null } | null;
+  solvedProblems: { title: string; slug: string; difficulty: Problem['difficulty']; solvedAt: string }[];
+  /** Submissions per UTC day, for example { '2026-01-31': 4 }. */
+  activity: Record<string, number>;
+  ratings: { rating: number; createdAt: string }[];
+  contests: {
+    title: string;
+    slug: string;
+    endTime: string;
+    rank: number;
+    score: number;
+    ratingChange: number | null;
+  }[];
+}
+
+interface NotificationBase {
+  id: string;
+  createdAt: string;
+  unread: boolean;
+}
+
+export interface CommentNotification extends NotificationBase {
+  preview: string;
+  isReply: boolean;
+  user: { username: string };
+  discussion: { id: string; title: string };
+}
+
+export interface ContestReminder extends NotificationBase {
+  contest: { title: string; slug: string; startTime: string };
+}
+
+export type Notification = CommentNotification | ContestReminder;
 
 // Discussion Module Types
 export interface Discussion {

@@ -1,0 +1,2 @@
+Only two numbers of the array matter.
+Euclid: gcd(a, b) = gcd(b, a % b).

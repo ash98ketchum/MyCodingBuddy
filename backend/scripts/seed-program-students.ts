@@ -1,38 +1,33 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from '../src/config/database';
 
-const prisma = new PrismaClient();
+const PROGRAM_ID = 'COLLEGE_2026';
 
 async function main() {
-    console.log("Seeding fake ProgramStudents...");
+    const emails = process.argv.slice(2);
+    if (emails.length === 0) {
+        throw new Error('Usage: npx tsx scripts/seed-program-students.ts <email> [email...]');
+    }
 
-    const testStudent = await prisma.programStudent.upsert({
-        where: { email: 'student1@codingbuddy.edu' },
+    await prisma.program.upsert({
+        where: { id: PROGRAM_ID },
         update: {},
-        create: {
-            email: 'student1@codingbuddy.edu',
-            name: 'Alice Johnson',
-            programId: 'COLLEGE_2026'
-        }
+        create: { id: PROGRAM_ID, name: 'College 2026', startDate: new Date() }
     });
 
-    const testStudent2 = await prisma.programStudent.upsert({
-        where: { email: 'froslider@gmail.com' },
-        update: {},
-        create: {
-            email: 'froslider@gmail.com',
-            name: 'Fro Slider',
-            programId: 'COLLEGE_2026'
-        }
-    });
-
-    console.log("Seeded test students:", testStudent, testStudent2);
+    for (const rawEmail of emails) {
+        const email = rawEmail.toLowerCase().trim();
+        await prisma.programStudent.upsert({
+            where: { email },
+            update: {},
+            create: { email, name: email.split('@')[0], programId: PROGRAM_ID }
+        });
+        console.log(`✅ ${email} is in ${PROGRAM_ID}`);
+    }
 }
 
 main()
-    .catch((e) => {
-        console.error(e);
-        process.exit(1);
+    .catch((error) => {
+        console.error(error.message);
+        process.exitCode = 1;
     })
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+    .finally(() => prisma.$disconnect());

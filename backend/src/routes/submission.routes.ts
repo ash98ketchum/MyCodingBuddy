@@ -6,29 +6,22 @@ import {
   getUserSubmissions,
   getSubmissionStatus,
   getLeaderboard,
+  getProgress,
 } from '@/controllers/submission.controller';
 import { authenticate } from '@/middleware/auth';
-import { validate } from '@/middleware/validate';
+import { asyncHandler } from '@/middleware/asyncHandler';
 import { publicLimiter } from '@/middleware/rateLimiter';
-import { z } from 'zod';
 
 const router = Router();
 
-const submitCodeSchema = z.object({
-  body: z.object({
-    problemId: z.string(),
-    code: z.string().min(1),
-    language: z.enum(['JAVASCRIPT', 'PYTHON', 'JAVA', 'CPP', 'C']),
-    sampleOnly: z.boolean().optional(),
-  }),
-});
+router.post('/', authenticate, asyncHandler(submitCode));
 
-router.post('/', authenticate, validate(submitCodeSchema), submitCode);
-router.get('/my', authenticate, getUserSubmissions);
-router.get('/leaderboard', getLeaderboard);
-router.get('/:id', authenticate, getSubmission);
-// Status endpoint uses relaxed publicLimiter (500/15min) — NOT the strict submissionLimiter (30/15min)
-// This prevents 429 errors during result polling
-router.get('/:id/status', publicLimiter, getSubmissionStatus);
+// Reads use the relaxed publicLimiter, NOT the strict submissionLimiter,
+// which prevents 429 errors during result polling
+router.get('/my', publicLimiter, authenticate, asyncHandler(getUserSubmissions));
+router.get('/progress', publicLimiter, authenticate, asyncHandler(getProgress));
+router.get('/leaderboard', publicLimiter, asyncHandler(getLeaderboard));
+router.get('/:id', publicLimiter, authenticate, asyncHandler(getSubmission));
+router.get('/:id/status', publicLimiter, authenticate, asyncHandler(getSubmissionStatus));
 
 export default router;

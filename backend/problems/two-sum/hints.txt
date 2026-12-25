@@ -1,0 +1,2 @@
+For a number x you know exactly which partner it needs.
+Can you check whether you have already seen that partner without searching the array again?

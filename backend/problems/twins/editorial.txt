@@ -1,0 +1,13 @@
+Take the most valuable coins first and stop as soon as your share is more than half of the total. No other choice of the same number of coins is worth more.
+
+**Complexity:** Time O(n log n).
+
+```python
+input()
+coins = sorted(map(int, input().split()), reverse=True)
+total, mine, taken = sum(coins), 0, 0
+while mine * 2 <= total:
+    mine += coins[taken]
+    taken += 1
+print(taken)
+```

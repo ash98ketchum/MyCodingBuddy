@@ -1,36 +1,53 @@
 // frontend/src/components/CreateDiscussionModal.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button, Input } from './ui';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { FormattingHint } from './FormattedText';
 import api from '@/services/api';
+import { parseTags } from '@/services/tags';
 import { Problem } from '@/types';
 
 interface CreateDiscussionModalProps {
     onClose: () => void;
-    onSubmit: (data: { title: string; content: string; tags?: string; problemId?: string }) => void;
+    onSubmit: (data: { title: string; content: string; tags: string; problemId?: string }) => void;
+    /** The post being edited. Leave out to create a new one. */
+    editing?: { title: string; content: string; tags: string };
+    /** The problem the new post is about, chosen beforehand. */
+    problem?: Problem;
 }
 
-const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps) => {
-    const [title, setTitle] = useState('');
-    const [content, setContent] = useState('');
-    const [tags, setTags] = useState('');
-    const [problemId, setProblemId] = useState('');
-    const [problems, setProblems] = useState<Problem[]>([]);
+const CreateDiscussionModal = ({ onClose, onSubmit, editing, problem }: CreateDiscussionModalProps) => {
+    const [title, setTitle] = useState(editing?.title ?? '');
+    const [content, setContent] = useState(editing?.content ?? '');
+    const [tags, setTags] = useState(editing ? parseTags(editing.tags).join(', ') : '');
+    const [problemId, setProblemId] = useState(problem?.id ?? '');
+    const [problems, setProblems] = useState<Problem[]>(problem ? [problem] : []);
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState<{ title?: string; content?: string }>({});
 
-    useEffect(() => {
-        loadProblems();
-    }, []);
+    const isEditing = !!editing;
 
-    const loadProblems = async () => {
-        try {
-            const response = await api.getProblems();
-            setProblems(response.data.problems || []);
-        } catch (error) {
-            console.error('Failed to load problems:', error);
-        }
+    useEffect(() => {
+        if (isEditing) return; // the linked problem can't be changed later
+        api.getAllProblems()
+            .then((all) => setProblems([...all].sort((a, b) => a.title.localeCompare(b.title))))
+            .catch((error) => console.error('Failed to load problems:', error));
+    }, [isEditing]);
+
+    const initial = useRef(JSON.stringify([title, content, tags]));
+    const close = () => {
+        const changed = JSON.stringify([title, content, tags]) !== initial.current;
+        if (submitting || (changed && !window.confirm('Discard what you have written?'))) return;
+        onClose();
     };
+    const closeRef = useRef(close);
+    closeRef.current = close;
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
 
     const validate = () => {
         const newErrors: { title?: string; content?: string } = {};
@@ -61,7 +78,7 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
             await onSubmit({
                 title: title.trim(),
                 content: content.trim(),
-                tags: tags.trim() || undefined,
+                tags: tags.trim(),
                 problemId: problemId || undefined,
             });
         } finally {
@@ -69,14 +86,16 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
         }
     };
 
-    return (
+    // At the end of the page, so no panel can cover it
+    return createPortal(
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-dark-900 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div role="dialog" aria-modal="true" aria-label={editing ? 'Edit Discussion' : 'Create New Discussion'} className="bg-white text-gray-900 dark:bg-dark-900 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-dark-800">
-                    <h2 className="text-2xl font-bold">Create New Discussion</h2>
+                    <h2 className="text-2xl font-bold">{editing ? 'Edit Discussion' : 'Create New Discussion'}</h2>
                     <button
-                        onClick={onClose}
+                        onClick={close}
+                        aria-label="Close"
                         className="p-2 hover:bg-gray-100 dark:hover:bg-dark-800 rounded-lg transition-colors"
                     >
                         <X size={20} />
@@ -93,12 +112,15 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                         <Input
                             id="title"
                             type="text"
+                            maxLength={200}
                             placeholder="What's your question or topic?"
                             value={title}
-                            onChange={(e) => setTitle(e.target.value)}
+                            onChange={(e) => {
+                                setTitle(e.target.value);
+                                if (e.target.value.trim().length >= 5) setErrors((current) => ({ ...current, title: undefined }));
+                            }}
                             error={errors.title}
                         />
-                        {errors.title && <p className="text-error text-sm mt-1">{errors.title}</p>}
                     </div>
 
                     {/* Content */}
@@ -109,16 +131,21 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                         <textarea
                             id="content"
                             rows={8}
+                            maxLength={20000}
                             placeholder="Provide details about your question or topic..."
                             value={content}
-                            onChange={(e) => setContent(e.target.value)}
+                            onChange={(e) => {
+                                setContent(e.target.value);
+                                if (e.target.value.trim().length >= 20) setErrors((current) => ({ ...current, content: undefined }));
+                            }}
                             className={`w-full px-4 py-3 rounded-lg border-2 ${errors.content ? 'border-error' : 'border-gray-200'
                                 } focus:border-accent focus:outline-none transition-colors resize-none`}
                         />
                         {errors.content && <p className="text-error text-sm mt-1">{errors.content}</p>}
                         <p className="text-xs text-text-tertiary mt-1">
-                            {content.length}/20 characters minimum
+                            At least 20 characters
                         </p>
+                        <FormattingHint />
                     </div>
 
                     {/* Tags */}
@@ -129,6 +156,7 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                         <Input
                             id="tags"
                             type="text"
+                            maxLength={200}
                             placeholder="e.g., algorithms, data-structures, dynamic-programming"
                             value={tags}
                             onChange={(e) => setTags(e.target.value)}
@@ -139,7 +167,7 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                     </div>
 
                     {/* Problem Link */}
-                    <div>
+                    {!editing && <div>
                         <label htmlFor="problemId" className="block text-sm font-medium mb-2">
                             Link to Problem (optional)
                         </label>
@@ -156,14 +184,14 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                                 </option>
                             ))}
                         </select>
-                    </div>
+                    </div>}
 
                     {/* Actions */}
                     <div className="flex gap-3 pt-4">
                         <Button
                             type="button"
                             variant="secondary"
-                            onClick={onClose}
+                            onClick={close}
                             className="flex-1"
                             disabled={submitting}
                         >
@@ -174,12 +202,15 @@ const CreateDiscussionModal = ({ onClose, onSubmit }: CreateDiscussionModalProps
                             className="flex-1"
                             disabled={submitting}
                         >
-                            {submitting ? 'Creating...' : 'Create Discussion'}
+                            {editing
+                                ? submitting ? 'Saving...' : 'Save changes'
+                                : submitting ? 'Creating...' : 'Create Discussion'}
                         </Button>
                     </div>
                 </form>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

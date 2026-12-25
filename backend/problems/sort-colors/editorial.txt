@@ -1,0 +1,20 @@
+This is the Dutch national flag method. Look at nums[i]. Swap a 0 to the end of the left area and a 2 to the start of the right area, and leave a 1 where it is. After swapping a 2, look at the same position again, because the number that came from the right has not been checked.
+
+**Complexity:** Time O(n) in one pass, extra memory O(1).
+
+```python
+import json
+nums = json.loads(input())
+low, i, high = 0, 0, len(nums) - 1
+while i <= high:
+    if nums[i] == 0:
+        nums[low], nums[i] = nums[i], nums[low]
+        low += 1
+        i += 1
+    elif nums[i] == 2:
+        nums[high], nums[i] = nums[i], nums[high]
+        high -= 1
+    else:
+        i += 1
+print(json.dumps(nums))
+```

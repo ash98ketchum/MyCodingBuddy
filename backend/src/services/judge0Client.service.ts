@@ -24,6 +24,7 @@ export const JUDGE0_STATUS = {
     COMPILATION_ERROR: 6,
     RUNTIME_ERROR_MIN: 7,
     RUNTIME_ERROR_MAX: 12,
+    INTERNAL_ERROR: 13,
 } as const;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -56,7 +57,12 @@ export interface Judge0Result {
 
 export interface TestCaseInput {
     input: string;
-    expectedOutput: string;
+    expectedOutput?: string;
+}
+
+export interface ExecutionLimits {
+    timeLimitMs?: number;
+    memoryLimitMb?: number;
 }
 
 // Polling constants
@@ -65,18 +71,32 @@ const MAX_POLL_ATTEMPTS = 30; // 30 × 1.5s = 45s max
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const toBase64 = (s: string | null | undefined) => Buffer.from(s || '').toString('base64');
-const fromBase64 = (s: string | null | undefined) => (s ? Buffer.from(s, 'base64').toString('utf8') : '');
+const fromBase64 = (s: string | null | undefined) => (s ? Buffer.from(s, 'base64').toString('utf8').replace(/\0/g, '') : ''); // Postgres rejects NUL
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
-function buildPayload(code: string, languageId: number, tc: TestCaseInput): Judge0SubmissionPayload {
+/** Per-problem limits in Judge0 units, capped by the global config. */
+export function resolveLimits({ timeLimitMs, memoryLimitMb }: ExecutionLimits = {}) {
+    const { maxExecutionTime, maxMemoryLimit } = config.judge;
+    const memoryMb = Math.min(memoryLimitMb || maxMemoryLimit, maxMemoryLimit);
+    return {
+        cpu_time_limit: Math.min(timeLimitMs || maxExecutionTime, maxExecutionTime) / 1000,
+        // Judge0 hard cap is 512 000 KB — mb*1000 gives the safe value
+        memory_limit: Math.min(memoryMb * 1000, 512_000),
+    };
+}
+
+function buildPayload(
+    code: string,
+    languageId: number,
+    tc: TestCaseInput,
+    limits?: ExecutionLimits
+): Judge0SubmissionPayload {
     return {
         source_code: toBase64(code),
         language_id: languageId,
         stdin: toBase64(tc.input),
-        expected_output: toBase64(tc.expectedOutput),
-        cpu_time_limit: config.judge.maxExecutionTime / 1000,
-        // Judge0 hard cap is 512 000 KB — mb*1000 gives the safe value
-        memory_limit: Math.min(config.judge.maxMemoryLimit * 1000, 512_000),
+        ...(tc.expectedOutput !== undefined && { expected_output: toBase64(tc.expectedOutput) }),
+        ...resolveLimits(limits),
     };
 }
 
@@ -153,12 +173,12 @@ class Judge0ClientService {
 
     // ── Synchronous single submission (wait=true) ─────────────────────────────
     /** Submit and block until Judge0 returns the result (no polling needed). */
-    async submitWait(payload: { code: string; language: string; stdin: string; expectedOutput: string }): Promise<Judge0Result> {
+    async submitWait(payload: { code: string; language: string; stdin: string; limits?: ExecutionLimits }): Promise<Judge0Result> {
         if (process.env.USE_MOCK_COMPILER === 'true') {
             await sleep(1000);
             return {
                 token: Math.random().toString(36).substring(7),
-                stdout: payload.expectedOutput,
+                stdout: payload.stdin,
                 stderr: null,
                 compile_output: null,
                 message: null,
@@ -173,8 +193,7 @@ class Judge0ClientService {
         const languageId = this.getLanguageId(payload.language);
         const body = buildPayload(payload.code, languageId, {
             input: payload.stdin,
-            expectedOutput: payload.expectedOutput,
-        });
+        }, payload.limits);
         try {
             const res = await this.client.post(
                 '/submissions',
@@ -220,12 +239,16 @@ class Judge0ClientService {
      *   2. Fall back to sequential wait=true submissions — works on all CE instances,
      *      no polling needed since Judge0 holds the connection until done
      *
+     * Expected outputs are not sent: the worker compares output itself, so ACCEPTED
+     * here only means the program exited cleanly.
+     *
      * Always returns results in the same order as testCases.
      */
     async runBatch(
         code: string,
         language: string,
-        testCases: TestCaseInput[]
+        testCases: TestCaseInput[],
+        limits?: ExecutionLimits
     ): Promise<Judge0Result[]> {
         if (testCases.length === 0) return [];
 
@@ -234,7 +257,7 @@ class Judge0ClientService {
             await sleep(1000); // Simulate network delay
             return testCases.map(tc => ({
                 token: Math.random().toString(36).substring(7),
-                stdout: tc.expectedOutput, // Fake successful output
+                stdout: tc.expectedOutput ?? tc.input, // Fake successful output
                 stderr: null,
                 compile_output: null,
                 message: null,
@@ -247,7 +270,7 @@ class Judge0ClientService {
         }
 
         const languageId = this.getLanguageId(language);
-        const submissions = testCases.map(tc => buildPayload(code, languageId, tc));
+        const submissions = testCases.map(tc => buildPayload(code, languageId, { input: tc.input }, limits));
 
         // ── Attempt 1: batch endpoint ─────────────────────────────────────────
         try {
@@ -302,7 +325,7 @@ class Judge0ClientService {
                     code,
                     language,
                     stdin: testCases[i].input,
-                    expectedOutput: testCases[i].expectedOutput,
+                    limits,
                 });
                 results.push(result);
             }

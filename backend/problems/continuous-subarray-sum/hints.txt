@@ -1,0 +1,2 @@
+The sum of a subarray is the difference of two prefix sums. When is a difference a multiple of k?
+Two prefix sums with the same remainder are what you need. How do you make sure that the length is at least two?

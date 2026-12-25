@@ -1,0 +1,12 @@
+Find the greatest common divisor with Euclid's algorithm, then print a / gcd * b. Dividing first keeps the numbers small. The result can be larger than 32 bits.
+
+**Complexity:** Time O(log(min(a, b))).
+
+```python
+import sys
+a, b = map(int, sys.stdin.read().split())
+x, y = a, b
+while y:
+    x, y = y, x % y
+print(a // x * b)
+```

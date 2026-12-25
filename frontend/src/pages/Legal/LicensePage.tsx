@@ -1,5 +1,4 @@
 // frontend/src/pages/Legal/LicensePage.tsx
-import React from 'react';
 import { motion } from 'framer-motion';
 
 const LicensePage = () => {
@@ -29,13 +28,13 @@ const LicensePage = () => {
                         <h3>Open Source Components</h3>
                         <p>
                             CodingBuddy uses several open source libraries and components. Each of these is used in accordance with its respective license.
-                            <ul>
+                        </p>
+                        <ul>
                                 <li>React - MIT License</li>
                                 <li>Vite - MIT License</li>
                                 <li>Tailwind CSS - MIT License</li>
                                 <li>Monaco Editor - MIT License</li>
                             </ul>
-                        </p>
 
                         <h3>Content License</h3>
                         <p>

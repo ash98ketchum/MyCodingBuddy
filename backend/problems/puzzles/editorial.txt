@@ -1,0 +1,9 @@
+After sorting, the best choice is always n neighbours: skipping one in between can only widen the range. Check every window of n puzzles and take the smallest difference between its last and first.
+
+**Complexity:** Time O(m log m).
+
+```python
+n, m = map(int, input().split())
+f = sorted(map(int, input().split()))
+print(min(f[i + n - 1] - f[i] for i in range(m - n + 1)))
+```

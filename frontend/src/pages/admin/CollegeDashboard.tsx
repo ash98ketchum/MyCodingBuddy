@@ -5,19 +5,8 @@ import { Helmet } from 'react-helmet-async';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Plus, School, Calendar, Users, Briefcase } from 'lucide-react';
-import { api } from '@/services/api';
+import { Program, programAdminApi } from '@/services/programAdminApi';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
-
-interface Program {
-    id: string;
-    name: string;
-    startDate: string;
-    isActive: boolean;
-    _count: {
-        students: number;
-        assignments: number;
-    }
-}
 
 const CollegeDashboard = () => {
     const navigate = useNavigate();
@@ -27,6 +16,8 @@ const CollegeDashboard = () => {
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [newProgramName, setNewProgramName] = useState('');
     const [startDate, setStartDate] = useState('');
+    const [failed, setFailed] = useState(false);
+    const [creating, setCreating] = useState(false);
 
     useEffect(() => {
         fetchPrograms();
@@ -34,11 +25,10 @@ const CollegeDashboard = () => {
 
     const fetchPrograms = async () => {
         try {
-            const res: any = await api.get('/admin/program/list');
-            // Depending on backend response shape, the data is either in `res.data` or just `res` due to axios interceptors
-            setPrograms(res.data || res);
-        } catch (error) {
-            console.error('Failed to fetch programs', error);
+            setPrograms(await programAdminApi.getPrograms());
+            setFailed(false);
+        } catch {
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -46,25 +36,21 @@ const CollegeDashboard = () => {
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
+        setCreating(true);
         try {
-            // Updated to the new Phase 2 endpoint
-            const res: any = await api.post('/admin/program/create', {
+            const program = await programAdminApi.createProgram({
                 name: newProgramName,
                 startDate: new Date(startDate).toISOString(),
             });
-
-            // Add the new program to the local state so it appears instantly for the user
-            if (res.data?.data) {
-                setPrograms(prev => [...prev, res.data.data]);
-            } else if (res.data) {
-                setPrograms(prev => [...prev, res.data]);
-            }
+            setPrograms(prev => [...prev.filter(p => p.id !== program.id), program]);
 
             setShowCreateModal(false);
             setNewProgramName('');
             setStartDate('');
-        } catch (error) {
-            alert('Failed to create program');
+        } catch {
+            // the API client already shows the reason
+        } finally {
+            setCreating(false);
         }
     };
 
@@ -106,10 +92,10 @@ const CollegeDashboard = () => {
                             </h1>
                         </div>
                         <p className="text-text-secondary max-w-2xl text-lg">
-                            Manage automated training batches and monitor aggregated student engagement.
+                            Manage training batches and see how their students are doing.
                         </p>
                     </div>
-                    <Button onClick={() => setShowCreateModal(true)} className="bg-accent text-white hover:bg-accent-600 transition-colors shadow-sm">
+                    <Button onClick={() => setShowCreateModal(true)} className="shrink-0 whitespace-nowrap bg-accent text-white hover:bg-accent-600 transition-colors shadow-sm">
                         <Plus className="w-4 h-4 mr-2" />
                         New Program
                     </Button>
@@ -122,6 +108,16 @@ const CollegeDashboard = () => {
                     </motion.div>
                 ) : (
                     <motion.div key="content" variants={containerVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {programs.length === 0 && (
+                            <div className="col-span-full py-12 text-center text-gray-500">
+                                {failed ? (
+                                    <>
+                                        <p className="mb-3">Could not load the programs.</p>
+                                        <Button onClick={fetchPrograms}>Try again</Button>
+                                    </>
+                                ) : 'No programs yet. Create the first one.'}
+                            </div>
+                        )}
                         {programs.map((program) => (
                             <motion.div variants={itemVariants} key={program.id}>
                                 <Card
@@ -143,7 +139,7 @@ const CollegeDashboard = () => {
                                         <div className="space-y-3 text-sm text-gray-500 mb-4">
                                             <div className="flex items-center">
                                                 <Calendar className="w-4 h-4 mr-2 text-gray-400" />
-                                                Started {new Date(program.startDate).toLocaleDateString()}
+                                                {program.startDate ? `Starts ${new Date(program.startDate).toLocaleDateString()}` : 'No start date'}
                                             </div>
                                             <div className="flex items-center">
                                                 <Users className="w-4 h-4 mr-2 text-gray-400" />
@@ -153,7 +149,7 @@ const CollegeDashboard = () => {
                                     </div>
                                     <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between">
                                         <div className="text-xs font-medium text-accent">
-                                            {program._count?.assignments || 0} Total Assignments Dispatched
+                                            {program._count?.assignments || 0} assignments
                                         </div>
                                         <Button
                                             size="sm"
@@ -181,21 +177,21 @@ const CollegeDashboard = () => {
                             animate={{ scale: 1, opacity: 1 }}
                             className="bg-white p-8 rounded-2xl border border-gray-200 shadow-2xl w-full max-w-md"
                         >
-                            <h2 className="text-2xl font-bold text-gray-900 mb-6">Create New Data Group</h2>
+                            <h2 className="text-2xl font-bold text-gray-900 mb-6">New program</h2>
                             <form onSubmit={handleCreate} className="space-y-5">
                                 <div>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Group Name / ID</label>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Program name</label>
                                     <input
                                         type="text"
                                         value={newProgramName}
                                         onChange={(e) => setNewProgramName(e.target.value)}
                                         className="w-full bg-gray-50 border border-gray-200 focus:border-accent focus:ring-1 focus:ring-accent rounded-xl p-3 text-gray-900 transition-colors outline-none"
-                                        placeholder="e.g. COLLEGE_2026"
+                                        placeholder="e.g. College 2026"
                                         required
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Simulation Date</label>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Start date</label>
                                     <input
                                         type="date"
                                         value={startDate}
@@ -208,8 +204,8 @@ const CollegeDashboard = () => {
                                     <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)} className="text-gray-600 hover:text-gray-900 hover:bg-gray-100">
                                         Cancel
                                     </Button>
-                                    <Button type="submit" className="bg-accent hover:bg-accent-600 text-white shadow-sm">
-                                        Create Group
+                                    <Button type="submit" loading={creating} className="bg-accent hover:bg-accent-600 text-white shadow-sm">
+                                        Create program
                                     </Button>
                                 </div>
                             </form>

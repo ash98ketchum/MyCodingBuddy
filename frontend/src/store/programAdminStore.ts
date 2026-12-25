@@ -86,8 +86,8 @@ export const useProgramAdminStore = create<ProgramAdminState>((set, get) => ({
         }
     },
 
-    setSelectedProblem: (problemId) => set({ selectedProblem: problemId }),
-    setSelectedStudent: (student) => set({ selectedStudent: student }),
+    setSelectedProblem: (problemId) => set({ selectedProblem: problemId, assignSuccess: false }),
+    setSelectedStudent: (student) => set({ selectedStudent: student, assignSuccess: false }),
 
     assignProblem: async () => {
         const { selectedStudent, selectedProblem } = get();
@@ -95,16 +95,16 @@ export const useProgramAdminStore = create<ProgramAdminState>((set, get) => ({
 
         set({ isAssigning: true, assignSuccess: false });
         try {
-            await programAdminApi.assignProblem({
+            const { message } = await programAdminApi.assignProblem({
                 studentId: selectedStudent.id,
                 problemId: selectedProblem
             });
             set({ isAssigning: false, assignSuccess: true, selectedStudent: null, selectedProblem: null });
-            toast.success("Problem assigned successfully");
+            toast.success(message);
             return true;
-        } catch (error: any) {
+        } catch {
+            // the API client already shows the reason
             set({ isAssigning: false });
-            // Error is handled/toasted by the interceptor mostly, but we can do extra here
             return false;
         }
     },

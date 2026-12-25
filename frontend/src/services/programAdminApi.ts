@@ -1,6 +1,30 @@
 import { adminApi } from './adminAuthApi';
 
+export interface Program {
+    id: string;
+    name: string;
+    description: string | null;
+    startDate: string | null;
+    isActive: boolean;
+    _count: { students: number; assignments: number };
+}
+
+export interface ProgramDetail extends Program {
+    students: { id: string; name: string; email: string; assigned: number; completed: number }[];
+}
+
 export const programAdminApi = {
+    // These two endpoints return the value itself, without a { success, data } wrapper
+    getPrograms: (): Promise<Program[]> => adminApi.api.get('/admin/program/list'),
+
+    getProgram: (id: string): Promise<ProgramDetail> =>
+        adminApi.api.get(`/admin/program/details/${encodeURIComponent(id)}`),
+
+    createProgram: async (payload: { name: string; startDate: string }): Promise<Program> => {
+        const response = await adminApi.api.post('/admin/program/create', payload);
+        return response.data;
+    },
+
     getBloomFilter: async () => {
         // adminApi is an Axios instance, it relies on its interceptors to return response.data
         const response = await adminApi.api.get('/admin/program/bloom');
@@ -17,8 +41,6 @@ export const programAdminApi = {
         return response.data;
     },
 
-    assignProblem: async (payload: { studentId: string; problemId: string }) => {
-        const response = await adminApi.api.post('/admin/program/assign', payload);
-        return response; // Success string/data is returned
-    }
+    assignProblem: (payload: { studentId: string; problemId: string }): Promise<{ message: string }> =>
+        adminApi.api.post('/admin/program/assign', payload)
 };

@@ -1,6 +1,6 @@
 2
 [[[CASE_SEPARATOR]]]
-5
+3
 [[[CASE_SEPARATOR]]]
 0
 [[[CASE_SEPARATOR]]]

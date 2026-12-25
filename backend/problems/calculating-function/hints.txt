@@ -1,0 +1,2 @@
+n can be 10^15, so a loop is too slow. Group the terms in pairs.
+Each pair (-1 + 2), (-3 + 4), ... adds up to 1.

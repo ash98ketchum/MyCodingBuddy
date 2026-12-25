@@ -1,0 +1,12 @@
+For a fixed right end, the substring contains all three characters exactly when it starts at or before the earliest of the three last positions. If that position is p (counted from 0), there are p + 1 possible starts. While a character has not appeared yet, its position is -1 and nothing is added.
+
+**Complexity:** Time O(n).
+
+```python
+last = {'a': -1, 'b': -1, 'c': -1}
+result = 0
+for i, c in enumerate(input().strip()):
+    last[c] = i
+    result += min(last.values()) + 1
+print(result)
+```

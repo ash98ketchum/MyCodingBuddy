@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import { EODReportService } from './eodReports.service';
+import { AppError } from '../../middleware/error';
 
 // In-memory status tracking for the admin dashboard
-let reportStatus = {
+const reportStatus = {
     isGenerating: false,
     lastGeneratedAt: null as Date | null,
     statusMessage: 'Idle'
@@ -10,61 +11,56 @@ let reportStatus = {
 
 export const eodReportsController = {
     triggerManualReport: async (req: Request, res: Response) => {
+        const problem = EODReportService.getConfigurationProblem();
+        if (problem) {
+            throw new AppError(problem, 503);
+        }
         if (reportStatus.isGenerating) {
-            return res.status(400).json({ success: false, message: 'Report is already generating.' });
+            throw new AppError('Report is already generating.', 400);
         }
 
         reportStatus.isGenerating = true;
-        reportStatus.statusMessage = 'Generating EOD Reports via ExcelJS...';
+        reportStatus.statusMessage = 'Generating EOD report...';
 
         // Do not await to avoid blocking the HTTP request
         EODReportService.generateAndSendReports()
-            .then((success) => {
-                reportStatus.isGenerating = false;
-                if (success) {
+            .then((outcome) => {
+                if (outcome === 'sent') {
                     reportStatus.lastGeneratedAt = new Date();
-                    reportStatus.statusMessage = 'Completed Successfully';
+                    reportStatus.statusMessage = 'Report emailed';
                 } else {
-                    reportStatus.statusMessage = 'Skipped or Failed';
+                    reportStatus.statusMessage = 'Skipped: no assignments today';
                 }
             })
             .catch((err) => {
+                reportStatus.statusMessage = err instanceof AppError ? `Failed: ${err.message}` : 'Failed due to an error';
+                console.error('❌ EOD Report Generation Error:', err);
+            })
+            .finally(() => {
                 reportStatus.isGenerating = false;
-                reportStatus.statusMessage = 'Failed due to an error';
-                console.error(err);
             });
 
-        return res.json({
+        res.json({
             success: true,
-            message: 'EOD Report generation triggered successfully. It will be emailed shortly.'
+            message: 'Generating the report. It will be emailed when it is ready.'
         });
     },
 
     downloadReport: async (req: Request, res: Response) => {
-        try {
-            const workbook = await EODReportService.generateWorkbook();
-            if (!workbook) {
-                return res.status(404).json({ success: false, message: 'No data to generate report.' });
-            }
-
-            const dateStr = new Date().toISOString().split('T')[0];
-            const fileName = `EOD_Report_${dateStr}.xlsx`;
-
-            res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-            res.setHeader('Content-Disposition', `attachment; filename=${fileName}`);
-
-            await (workbook.xlsx as any).write(res);
-            res.end();
-        } catch (error) {
-            console.error(error);
-            return res.status(500).json({ success: false, message: 'Failed to download report.' });
+        const workbook = await EODReportService.generateWorkbook();
+        if (!workbook) {
+            throw new AppError('There are no assignments today, so there is no report to download.', 404);
         }
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const dateStr = new Date().toISOString().split('T')[0];
+
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename=EOD_Report_${dateStr}.xlsx`);
+        res.send(Buffer.from(buffer as ArrayBuffer));
     },
 
     getReportStatus: async (req: Request, res: Response) => {
-        return res.json({
-            success: true,
-            data: reportStatus
-        });
+        res.json({ success: true, data: reportStatus });
     }
 };

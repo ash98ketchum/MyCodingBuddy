@@ -1,0 +1,8 @@
+In every row the cubes slide to the right, so higher columns end up on the right. The final heights are the same numbers in sorted order.
+
+**Complexity:** Time O(n log n).
+
+```python
+input()
+print(*sorted(map(int, input().split())))
+```

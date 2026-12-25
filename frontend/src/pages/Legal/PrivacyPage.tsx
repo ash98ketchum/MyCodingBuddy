@@ -1,5 +1,4 @@
 // frontend/src/pages/Legal/PrivacyPage.tsx
-import React from 'react';
 import { motion } from 'framer-motion';
 
 const PrivacyPage = () => {
@@ -12,40 +11,38 @@ const PrivacyPage = () => {
                 >
                     <h1 className="text-4xl font-bold mb-8">Privacy Policy</h1>
                     <div className="prose prose-lg dark:prose-invert max-w-none">
-                        <p className="lead">
-                            Last updated: {new Date().toLocaleDateString()}
-                        </p>
 
                         <h3>1. Information We Collect</h3>
                         <p>
                             We collect information you provide directly to us, such as when you create an account, update your profile, or submit code. This includes:
-                            <ul>
+                        </p>
+                        <ul>
                                 <li>Username and email address</li>
                                 <li>Profile information (avatar, bio)</li>
                                 <li>Code submissions and problem solutions</li>
                                 <li>Discussion posts and comments</li>
+                                <li>If your college enrolls you in a program, its administrators can see your problem-solving activity. You can opt out from the invitation email.</li>
                             </ul>
-                        </p>
 
                         <h3>2. How We Use Information</h3>
                         <p>
                             We use the information we collect to:
-                            <ul>
+                        </p>
+                        <ul>
                                 <li>Provide, maintain, and improve our services</li>
                                 <li>Process your code submissions</li>
                                 <li>Generate leaderboard rankings and statistics</li>
                                 <li>Send you technical notices and support messages</li>
                             </ul>
-                        </p>
 
                         <h3>3. Code Submissions</h3>
                         <p>
                             Your public code submissions may be visible to other users. Please do not include sensitive personal information, keys, or secrets in your code.
                         </p>
 
-                        <h3>4. Cookies</h3>
+                        <h3>4. Browser Storage</h3>
                         <p>
-                            We use cookies to maintain your session and preferences. You can control cookies through your browser settings.
+                            We keep your session, editor settings and unsaved code in your browser's local storage. Logging out ends your session, and clearing this site's data in your browser removes the rest.
                         </p>
 
                         <h3>5. Data Security</h3>

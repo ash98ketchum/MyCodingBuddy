@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken, JwtPayload } from '@/utils/jwt';
 import prisma from '@/config/database';
+import { emailVerificationFields, needsEmailVerification } from '@/services/emailVerification.service';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -37,6 +38,26 @@ export const authenticate = async (
       success: false,
       message: 'Invalid or expired token',
     });
+  }
+};
+
+/** Goes after `authenticate`. The frontend recognises the code and offers a new link. */
+export const requireVerifiedEmail = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: emailVerificationFields,
+    });
+    if (user && needsEmailVerification(user)) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Confirm your email address first. Open the link we sent you.',
+      });
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
 };
 

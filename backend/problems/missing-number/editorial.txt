@@ -1,0 +1,10 @@
+The numbers 0 to n add up to n * (n + 1) / 2. Subtract the sum of the array, and the missing number remains.
+
+**Complexity:** Time O(n), memory O(1) besides the input.
+
+```python
+import json
+nums = json.loads(input())
+n = len(nums)
+print(n * (n + 1) // 2 - sum(nums))
+```

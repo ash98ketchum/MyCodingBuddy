@@ -1,0 +1,2 @@
+Split the numbers into blocks of length n. How many good numbers does each block have?
+Each block has n - 1 good numbers and then one bad one.

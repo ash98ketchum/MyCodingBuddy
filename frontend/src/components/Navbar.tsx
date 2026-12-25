@@ -1,15 +1,34 @@
 // frontend/src/components/Navbar.tsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { forgetLocation } from '@/services/returnTo';
 import { useAuthStore } from '@/store';
+import { NotificationBell } from './NotificationBell';
+import { VerifyEmailBanner } from './VerifyEmailBanner';
 import { Code2, LogOut, User, Shield, Menu, X } from 'lucide-react';
 import clsx from 'clsx';
 
+// Matches Tailwind's `md`, so only one notification bell exists at a time
+const DESKTOP = '(min-width: 768px)';
+
+const useIsDesktop = () => {
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP).matches);
+  useEffect(() => {
+    const query = window.matchMedia(DESKTOP);
+    const update = () => setIsDesktop(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return isDesktop;
+};
+
 const Navbar = () => {
-  const { user, logout } = useAuthStore();
+  const { user, isGuest, logout } = useAuthStore();
+  const signedInUser = isGuest ? null : user;
   const navigate = useNavigate();
   const location = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
+  const isDesktop = useIsDesktop();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -22,6 +41,7 @@ const Navbar = () => {
 
   const handleLogout = () => {
     logout();
+    forgetLocation();
     navigate('/login');
   };
 
@@ -29,12 +49,14 @@ const Navbar = () => {
 
   const navLinks = [
     { path: '/problems', label: 'Problems' },
+    { path: '/contests', label: 'Contests' },
     { path: '/discuss', label: 'Discuss' },
     { path: '/leaderboard', label: 'Leaderboard' },
     { path: '/support-us', label: 'Support Us' },
   ];
 
   return (
+    <>
     <nav
       className={clsx(
         'sticky top-0 z-50 transition-all duration-300',
@@ -86,17 +108,18 @@ const Navbar = () => {
               </Link>
             )}
 
-            {user ? (
+            {signedInUser ? (
               <div className="flex items-center gap-3 ml-4 pl-4 border-l border-gray-200 dark:border-dark-700">
+                {isDesktop && <NotificationBell />}
                 <Link
                   to="/profile"
                   className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-dark-800 transition-colors group"
                 >
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-accent to-secondary flex items-center justify-center text-white font-medium text-sm">
-                    {user.username?.charAt(0).toUpperCase()}
+                    {signedInUser.username.charAt(0).toUpperCase()}
                   </div>
                   <span className="font-medium text-sm text-gray-900 dark:text-gray-100 group-hover:text-accent transition-colors">
-                    {user.username}
+                    {signedInUser.username}
                   </span>
                 </Link>
 
@@ -104,6 +127,7 @@ const Navbar = () => {
                   onClick={handleLogout}
                   className="p-2 text-gray-600 hover:text-error hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                   title="Logout"
+                  aria-label="Logout"
                 >
                   <LogOut size={18} />
                 </button>
@@ -127,12 +151,17 @@ const Navbar = () => {
           </div>
 
           {/* Mobile Menu Button */}
+          <div className="md:hidden flex items-center gap-1">
+          {signedInUser && !isDesktop && <NotificationBell />}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="md:hidden p-2 text-gray-700 dark:text-gray-300 hover:text-accent"
+            aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={isMobileMenuOpen}
+            className="p-2 text-gray-700 dark:text-gray-300 hover:text-accent"
           >
             {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
+          </div>
         </div>
 
         {/* Mobile Menu */}
@@ -173,7 +202,7 @@ const Navbar = () => {
 
               <div className="border-t border-gray-100 dark:border-dark-800 my-2" />
 
-              {user ? (
+              {signedInUser ? (
                 <>
                   <Link
                     to="/profile"
@@ -181,7 +210,7 @@ const Navbar = () => {
                     className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-dark-800 transition-colors"
                   >
                     <User size={16} />
-                    Profile ({user.username})
+                    Profile ({signedInUser.username})
                   </Link>
 
                   <button
@@ -218,6 +247,8 @@ const Navbar = () => {
         )}
       </div>
     </nav>
+    {signedInUser?.needsEmailVerification && <VerifyEmailBanner />}
+    </>
   );
 };
 

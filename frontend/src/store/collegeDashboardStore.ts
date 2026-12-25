@@ -22,15 +22,13 @@ export interface CollegeDashboardState {
         totalStudents: number;
         activeToday: number;
         solvedToday: number;
-        avgSolveRate: number;
-        integrityScore: number;
-        avgCodeQuality: string;
+        avgSolveRate: number | null;
     } | null;
 
     performance: {
         solveRateData: PerformancePoint[];
-        avgExecutionTime: number;
-        avgAttempts: number;
+        avgExecutionTime: number | null;
+        avgAttempts: number | null;
     } | null;
 
     segmentation: {
@@ -38,15 +36,13 @@ export interface CollegeDashboardState {
     } | null;
 
     integrity: {
-        honestRatio: number;
-        suspiciousRatio: number;
-        totalFlagged: number;
-        flagsByType: { type: string, count: number }[];
+        tracked: boolean;
+        signals: string[];
     } | null;
 
     problems: {
-        mostSolved: { problemId: string, attempts: number, solves: number, solveRate: number }[];
-        leastSolved: { problemId: string, attempts: number, solves: number, solveRate: number }[];
+        mostSolved: { problemId: string, title: string, attempts: number, solves: number, solveRate: number }[];
+        leastSolved: { problemId: string, title: string, attempts: number, solves: number, solveRate: number }[];
     } | null;
 
     leaderboard: {
@@ -100,7 +96,7 @@ export const useCollegeDashboardStore = create<CollegeDashboardState>((set) => (
             });
         } catch (error: any) {
             console.error('Failed to load dashboard data:', error);
-            set({ error: error.message || 'Failed to load college analytics', isLoading: false });
+            set({ error: error.response?.data?.message || error.message || 'Failed to load college analytics', isLoading: false });
         }
     }
 }));

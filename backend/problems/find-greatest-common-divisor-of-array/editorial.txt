@@ -1,0 +1,12 @@
+Find the smallest and the largest number, then use Euclid's algorithm: replace (a, b) with (b, a % b) until b is 0.
+
+**Complexity:** Time O(n + log(max)).
+
+```python
+import json
+nums = json.loads(input())
+a, b = max(nums), min(nums)
+while b:
+    a, b = b, a % b
+print(a)
+```

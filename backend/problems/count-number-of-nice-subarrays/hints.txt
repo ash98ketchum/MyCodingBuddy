@@ -1,0 +1,2 @@
+Only odd or even matters. Replace each number by 1 or 0: what are you counting now?
+How many earlier prefixes have exactly k fewer odd numbers than the current one?

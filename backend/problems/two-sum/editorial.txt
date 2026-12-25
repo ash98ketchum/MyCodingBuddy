@@ -1,0 +1,15 @@
+Go through the array once and keep a dictionary from number to index. If `target - x` is already in it, you have the pair, and the stored index is the smaller one. Otherwise store x and go on.
+
+**Complexity:** Time O(n), memory O(n).
+
+```python
+import sys
+data = list(map(int, sys.stdin.read().split()))
+n, target = data[0], data[-1]
+seen = {}
+for i, x in enumerate(data[1:n + 1]):
+    if target - x in seen:
+        print(seen[target - x], i)
+        break
+    seen[x] = i
+```

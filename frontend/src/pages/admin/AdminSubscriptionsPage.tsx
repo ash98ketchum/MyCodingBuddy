@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CreditCard, Edit2, Save, X, Building } from 'lucide-react';
-import api from '@/services/api';
+import adminApi from '@/services/adminAuthApi';
 import toast from 'react-hot-toast';
 
 interface CollegeSubscription {
@@ -25,12 +25,12 @@ const AdminSubscriptionsPage: React.FC = () => {
 
     const fetchSubscriptions = async () => {
         try {
-            const res = await api.getAllSubscriptions();
+            const res = await adminApi.getAllSubscriptions();
             if (res.success) {
                 setColleges(res.data);
             }
-        } catch (error) {
-            toast.error('Failed to load subscriptions');
+        } catch {
+            // the API client already shows the reason
         } finally {
             setLoading(false);
         }
@@ -50,14 +50,14 @@ const AdminSubscriptionsPage: React.FC = () => {
 
     const handleSave = async (id: string) => {
         try {
-            const res = await api.updateSubscription(id, editForm);
+            const res = await adminApi.updateSubscription(id, editForm);
             if (res.success) {
                 toast.success('Subscription updated');
                 setIsEditing(null);
                 fetchSubscriptions();
             }
-        } catch (error) {
-            toast.error('Failed to update subscription');
+        } catch {
+            // the API client already shows the reason
         }
     };
 

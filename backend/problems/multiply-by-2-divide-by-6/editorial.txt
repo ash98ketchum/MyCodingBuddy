@@ -1,0 +1,16 @@
+Write n as 2^a * 3^b. If any other factor is left, or a > b, it is impossible. Otherwise you need b divisions, and b - a multiplications to supply the missing twos: 2b - a moves in total.
+
+**Complexity:** Time O(log n) per test case.
+
+```python
+for _ in range(int(input())):
+    n = int(input())
+    twos = threes = 0
+    while n % 2 == 0:
+        n //= 2
+        twos += 1
+    while n % 3 == 0:
+        n //= 3
+        threes += 1
+    print(2 * threes - twos if n == 1 and twos <= threes else -1)
+```

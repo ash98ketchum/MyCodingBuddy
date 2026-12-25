@@ -1,8 +1,18 @@
 // frontend/src/services/api.ts
 import axios, { AxiosInstance, AxiosError, AxiosRequestConfig } from 'axios';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '@/store';
+import { Notification, Problem, PublicProfile } from '@/types';
+import { API_URL } from './config';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /** The caller shows its own errors, so no toast is needed. */
+    silent?: boolean;
+    /** The page shows a message that belongs to one form field next to that field. */
+    fieldErrors?: boolean;
+  }
+}
 
 /** In-flight GET request deduplication cache */
 const inFlightRequests = new Map<string, Promise<any>>();
@@ -49,17 +59,25 @@ class ApiService {
       (error: AxiosError<any>) => {
         const status = error.response?.status;
         const message = error.response?.data?.message || 'Something went wrong';
+        const isLogin = error.config?.url === '/auth/login';
+        const token = localStorage.getItem('token');
 
-        if (status === 401) {
-          // Only hard-redirect to login if we are NOT on an admin route
-          const isAdminRoute = window.location.pathname.startsWith('/admin');
-          if (!isAdminRoute) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            // Use replace to avoid polluting browser history
-            window.location.replace('/login');
+        if (error.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
+          // Sessions from before this rule don't know it yet. This shows the reminder
+          const { user, setAuth } = useAuthStore.getState();
+          if (user && token) setAuth({ ...user, needsEmailVerification: true }, token);
+        }
+
+        if (status === 401 && !isLogin) {
+          // Guests have no token, so there is no session to end
+          if (token && error.config?.headers?.Authorization === `Bearer ${token}`) {
+            useAuthStore.getState().logout();
             toast.error('Session expired. Please login again.');
           }
+        } else if (error.config?.fieldErrors && error.response?.data?.field) {
+          // The page shows it next to the field
+        } else if (error.config?.silent || (isLogin && (!status || status === 401))) {
+          // The page shows these itself
         } else if (status === 429) {
           // Silently handle 429 — retryWithBackoff will catch this upstream;
           // only show toast if it's a mutation (non-GET)
@@ -67,6 +85,8 @@ class ApiService {
           if (method && method !== 'GET') {
             toast.error('Too many requests. Please wait a moment and try again.');
           }
+        } else if (status === 503) {
+          toast.error(message);
         } else if (status && status >= 500) {
           toast.error('Server error. Please try again later.');
         } else if (status !== 404) {
@@ -96,20 +116,20 @@ class ApiService {
   }
 
   async post<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    return this.api.post<T, T>(url, data, config);
+    return this.api.post(url, data, config) as Promise<T>;
   }
 
   async put<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    return this.api.put<T, T>(url, data, config);
+    return this.api.put(url, data, config) as Promise<T>;
   }
 
   async delete<T = any>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    return this.api.delete<T, T>(url, config);
+    return this.api.delete(url, config) as Promise<T>;
   }
 
   // Auth
   async register(data: any) {
-    return this.api.post('/auth/register', data);
+    return this.api.post('/auth/register', data, { fieldErrors: true });
   }
 
   async login(data: any) {
@@ -121,7 +141,29 @@ class ApiService {
   }
 
   async updateProfile(data: any) {
-    return this.api.put('/auth/profile', data);
+    return this.api.put('/auth/profile', data, { fieldErrors: true });
+  }
+
+  async changePassword(data: { currentPassword: string; newPassword: string }) {
+    return this.api.post('/auth/change-password', data, { fieldErrors: true });
+  }
+
+  /** Accounts without a password confirm with their username instead. */
+  async deleteAccount(data: { password?: string; username?: string }) {
+    return this.api.post('/auth/delete-account', data, { fieldErrors: true });
+  }
+
+  async verifyEmail(token: string) {
+    return this.api.post('/auth/verify-email', { token }, { silent: true });
+  }
+
+  async resendVerificationEmail(): Promise<{ alreadyVerified: boolean }> {
+    return (await this.post('/auth/verify-email/resend', undefined, { silent: true })).data;
+  }
+
+  /** IDs of the problems the user has solved, of those only tried, and of those saved for later. */
+  async getProgress(): Promise<{ solved: string[]; attempted: string[]; bookmarked: string[] }> {
+    return (await this.get('/submissions/progress')).data;
   }
 
   // Problems
@@ -129,8 +171,26 @@ class ApiService {
     return this.get('/problems', { params });
   }
 
+  /** The API returns at most 100 problems per page. */
+  async getAllProblems(): Promise<Problem[]> {
+    const getPage = async (page: number) => (await this.getProblems({ page, limit: 100 })).data;
+    const first = await getPage(1);
+    const rest = await Promise.all(
+      Array.from({ length: first.pagination.pages - 1 }, (_, i) => getPage(i + 2))
+    );
+    return [first, ...rest].flatMap((data) => data.problems);
+  }
+
   async getProblem(slug: string) {
     return this.get(`/problems/${slug}`);
+  }
+
+  async getEditorial(slug: string): Promise<string> {
+    return (await this.get(`/problems/${slug}/editorial`)).data.editorial;
+  }
+
+  async setBookmark(id: string, saved: boolean) {
+    return saved ? this.api.put(`/problems/${id}/bookmark`) : this.api.delete(`/problems/${id}/bookmark`);
   }
 
   async createProblem(data: any) {
@@ -151,6 +211,19 @@ class ApiService {
 
   async getGlobalStats() {
     return this.get('/problems/global-stats');
+  }
+
+  async getPublicProfile(username: string): Promise<PublicProfile> {
+    return (await this.get(`/users/${encodeURIComponent(username)}`)).data;
+  }
+
+  async getUnreadNotifications(): Promise<number> {
+    return (await this.get('/notifications/unread', { silent: true })).data.unread;
+  }
+
+  /** The latest notifications. Loading them marks them as read. */
+  async readNotifications(): Promise<Notification[]> {
+    return (await this.post('/notifications/read', undefined, { silent: true })).data;
   }
 
   // Discussion Module APIs
@@ -236,48 +309,20 @@ class ApiService {
 
   async getSubmissionStatus(id: string) {
     // Submission status polling — NOT deduplicated intentionally (each poll is unique)
-    return this.api.get(`/submissions/${id}/status`);
+    return this.api.get(`/submissions/${id}/status`, { silent: true });
   }
 
   async getLeaderboard(params?: any) {
     return this.get('/submissions/leaderboard', { params });
   }
 
-  // Admin
-  async getDashboardStats() {
-    return this.get('/admin/dashboard');
+  // Support
+  async sendSupportRequest(kind: 'contact' | 'bug-report' | 'feature-request', data: any) {
+    return this.api.post(`/support/${kind}`, data, { silent: true });
   }
 
-  async getAllUsers(params?: any) {
-    return this.get('/admin/users', { params });
-  }
-
-  async updateUser(id: string, data: any) {
-    return this.api.put(`/admin/users/${id}`, data);
-  }
-
-  async deleteUser(id: string) {
-    return this.api.delete(`/admin/users/${id}`);
-  }
-
-  async getAllSubmissions(params?: any) {
-    return this.get('/admin/submissions', { params });
-  }
-
-  async createAdminUser(data: any) {
-    return this.api.post('/admin/create-admin', data);
-  }
-
-  async getSystemHealth() {
-    return this.get('/admin/health');
-  }
-
-  async getAllSubscriptions(): Promise<any> {
-    return this.get('/admin/subscriptions');
-  }
-
-  async updateSubscription(id: string, data: any): Promise<any> {
-    return this.api.put(`/admin/subscriptions/${id}`, data);
+  async optOutOfProgram(token: string): Promise<any> {
+    return this.api.post('/admin/college/invitation/opt-out', { token }, { silent: true });
   }
 }
 

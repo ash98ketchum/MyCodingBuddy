@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { useAdminAuthStore } from '../../store/adminAuthStore';
 import { adminApi } from '../../services/adminAuthApi';
@@ -66,10 +66,9 @@ const AdminLoginForm: React.FC = () => {
                 navigate('/admin/dashboard', { replace: true });
             }, 800);
 
-        } catch (error: any) {
+        } catch {
+            // the API client already shows the reason
             triggerErrorShake();
-            const msg = error.response?.data?.message || 'Invalid credentials or server error';
-            toast.error(msg);
             setPassword(''); // Clear password on failure
         } finally {
             if (!isSuccess) {

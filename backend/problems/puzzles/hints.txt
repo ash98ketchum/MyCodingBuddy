@@ -1,0 +1,2 @@
+Would you ever skip a puzzle whose size lies between two you buy?
+Sort the sizes first.

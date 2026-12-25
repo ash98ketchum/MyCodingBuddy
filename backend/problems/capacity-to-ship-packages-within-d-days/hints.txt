@@ -1,0 +1,2 @@
+For a given capacity, can you count the days the ship needs?
+A larger ship never needs more days. Which search uses that?

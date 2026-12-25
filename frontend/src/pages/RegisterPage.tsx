@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store';
 import api from '@/services/api';
+import { getReturnPath } from '@/services/returnTo';
 import toast from 'react-hot-toast';
 import { Code2, User, Mail, Lock, UserPlus } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -20,18 +21,25 @@ export const RegisterPage: React.FC = () => {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const update = (field: keyof typeof formData, value: string) => {
+    setFormData((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: '' }));
+  };
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.fullName.trim()) newErrors.fullName = 'Full name is required';
     if (!formData.username.trim()) newErrors.username = 'Username is required';
-    else if (formData.username.length < 3) newErrors.username = 'Username must be at least 3 characters';
+    else if (!/^[A-Za-z0-9_.-]{3,30}$/.test(formData.username.trim())) {
+      newErrors.username = 'Use 3 to 30 letters, numbers, dots, dashes or underscores';
+    }
 
     if (!formData.email) newErrors.email = 'Email is required';
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
 
     if (!formData.password) newErrors.password = 'Password is required';
-    else if (formData.password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    else if (formData.password.length < 8) newErrors.password = 'Password must be at least 8 characters';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -48,9 +56,11 @@ export const RegisterPage: React.FC = () => {
       const response = await api.register(formData);
       setAuth(response.data.user, response.data.token);
       toast.success('Welcome to CodingBuddy! 🎉');
-      navigate('/');
-    } catch (error) {
-      toast.error('Registration failed. Username or email may already exist.');
+      navigate(getReturnPath(), { replace: true });
+    } catch (error: any) {
+      // The API client shows everything that does not belong to one field
+      const { field, message } = error.response?.data ?? {};
+      if (field) setErrors({ [field]: message });
     } finally {
       setLoading(false);
     }
@@ -91,7 +101,7 @@ export const RegisterPage: React.FC = () => {
             placeholder="John Doe"
             leftIcon={<User size={18} />}
             value={formData.fullName}
-            onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+            onChange={(e) => update('fullName', e.target.value)}
             error={errors.fullName}
           />
 
@@ -101,9 +111,9 @@ export const RegisterPage: React.FC = () => {
             placeholder="johndoe"
             leftIcon={<UserPlus size={18} />}
             value={formData.username}
-            onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+            onChange={(e) => update('username', e.target.value)}
             error={errors.username}
-            helperText="Minimum 3 characters"
+            helperText="Everyone can see this. Letters, numbers, dots, dashes and underscores."
           />
 
           <Input
@@ -112,7 +122,7 @@ export const RegisterPage: React.FC = () => {
             placeholder="you@example.com"
             leftIcon={<Mail size={18} />}
             value={formData.email}
-            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            onChange={(e) => update('email', e.target.value)}
             error={errors.email}
           />
 
@@ -122,9 +132,9 @@ export const RegisterPage: React.FC = () => {
             placeholder="Create a strong password"
             leftIcon={<Lock size={18} />}
             value={formData.password}
-            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            onChange={(e) => update('password', e.target.value)}
             error={errors.password}
-            helperText="Minimum 6 characters"
+            helperText="Minimum 8 characters"
           />
 
           <Button type="submit" size="lg" className="w-full" loading={loading}>
@@ -133,13 +143,13 @@ export const RegisterPage: React.FC = () => {
 
           <p className="text-xs text-text-tertiary text-center">
             By creating an account, you agree to our{' '}
-            <a href="#" className="text-accent hover:underline">
+            <Link to="/terms" className="text-accent hover:underline">
               Terms of Service
-            </a>{' '}
+            </Link>{' '}
             and{' '}
-            <a href="#" className="text-accent hover:underline">
+            <Link to="/privacy" className="text-accent hover:underline">
               Privacy Policy
-            </a>
+            </Link>
           </p>
         </form>
       </motion.div>

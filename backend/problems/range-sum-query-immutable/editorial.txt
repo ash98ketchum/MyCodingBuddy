@@ -1,0 +1,15 @@
+Let `pre[i]` be the sum of the first i elements. The sum from left to right is `pre[right + 1] - pre[left]`.
+
+**Complexity:** Time O(n) to prepare, then O(1) per query.
+
+```python
+import json
+import sys
+lines = sys.stdin.read().split('\n')
+pre = [0]
+for x in json.loads(lines[0]):
+    pre.append(pre[-1] + x)
+for line in lines[2:2 + int(lines[1])]:
+    left, right = map(int, line.split())
+    print(pre[right + 1] - pre[left])
+```

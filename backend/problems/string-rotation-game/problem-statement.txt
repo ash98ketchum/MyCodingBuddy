@@ -8,4 +8,4 @@ aa (8-th to 9-th characters).
 
 You are playing a game where you are given a string s of length n. You can cyclically rotate the string however you want. Your score is then calculated as the number of blocks in the final string. Please find the maximum score possible.
 
-Formally, choose an index 1 <= i <= n, and replace the string s1s2...sn with the string si+1si+2...sns1s2...si. For example, the string abcde can be rotated to string deabc by choosing i=3.
+Formally, choose an index 1 <= i <= n, and replace the string s_{1}s_{2}...s_n with the string s_{i+1}s_{i+2}...s_{n}s_{1}s_{2}...s_i. For example, the string abcde can be rotated to string deabc by choosing i=3.
